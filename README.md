@@ -150,5 +150,12 @@ npm run test:e2e
 - 取消采用节点边界协作停止，已发出的外部请求可能在返回或超时前继续计费。
 - DOCX 内容和结构已自动化验证，逐页视觉排版仍需文档渲染环境。
 
+## 对照实验
+
+`experiments` 提供合成销量、证据和配置，支持单智能体与 LangGraph 两种方案的重复运行。
+运行 `python scripts/run_experiments.py --config experiments/config.example.json`，
+默认在 `outputs/experiments` 导出配置、数据快照、原始报告、JSONL、JSON/CSV 汇总和评价说明。
+离线结果仅验证实验管线，不作为真实模型效果数据，详见[实验说明](experiments/README.md)。
+
 详细范围见[项目规划](毕业设计项目规划.md)、[需求规格说明](docs/需求规格说明.md)、
 [架构设计](docs/架构设计.md)及[开发日志](docs/开发日志.md)。

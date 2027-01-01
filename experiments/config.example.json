@@ -1,0 +1,19 @@
+{
+  "name": "offline-framework-smoke",
+  "mode": "offline",
+  "report_months": [
+    "2024-03",
+    "2024-06",
+    "2024-09",
+    "2024-12",
+    "2025-03",
+    "2025-06"
+  ],
+  "repetitions": 3,
+  "statistical_object": "中国新能源汽车",
+  "statistical_caliber": "批发销量（含出口）",
+  "sales_csv_path": "fixtures/monthly_sales.csv",
+  "evidence_path": "fixtures/evidence.json",
+  "max_revisions": 1,
+  "model_review": true
+}

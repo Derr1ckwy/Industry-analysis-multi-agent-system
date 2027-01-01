@@ -1,0 +1,22 @@
+[
+  {
+    "source_id": "synthetic-method-note",
+    "chunk_id": "synthetic-method-note-0",
+    "source_title": "合成实验方法说明",
+    "source_type": "file",
+    "url": "https://example.com/experiments/method-note",
+    "ordinal": 0,
+    "page_no": null,
+    "quote": "本资料为合成实验文本，仅用于验证引用定位，不作为销量变化原因的事实依据。"
+  },
+  {
+    "source_id": "synthetic-background-note",
+    "chunk_id": "synthetic-background-note-0",
+    "source_title": "合成背景资料",
+    "source_type": "file",
+    "url": "https://example.com/experiments/background-note",
+    "ordinal": 0,
+    "page_no": null,
+    "quote": "充电基础设施资料用于演示证据关联，不能单独证明销量变化的因果关系。"
+  }
+]
