@@ -8,7 +8,11 @@ from app.core.config import Settings
 from app.core.errors import DomainError
 from app.db.database import Database
 from app.domain.models import ResearchTask
-from app.services.public_sales import PublicSalesCollector, SearchResult
+from app.services.public_sales import (
+    CaamSiteSearchClient,
+    PublicSalesCollector,
+    SearchResult,
+)
 from app.services.url_safety import URLSafetyValidator
 from app.services.web_ingestion import FetchedWebDocument
 
@@ -235,3 +239,94 @@ def test_collect_endpoint_returns_sources_and_collection_metadata(client: TestCl
     refreshed = client.get("/api/tasks/task-1/sales-data").json()
     assert refreshed["collection"]["mode"] == "caam_crawl"
     assert refreshed["collection"]["collected_records"] == 4
+
+
+def test_caam_site_search_reads_official_statistics_index() -> None:
+    class IndexFetcher:
+        def fetch(self, url: str) -> FetchedWebDocument:
+            html = (
+                '<ul><li><a href="../../article/2026/04/5237213.html">'
+                "2026年3月新能源汽车产销情况简析</a>"
+                '<time datetime="2026-04-08">2026年4月8日</time></li>'
+                '<li><a href="../../article/2026/03/5237207.html">'
+                "2026年2月新能源汽车产销情况简析</a>"
+                '<time datetime="2026-03-08">2026年3月8日</time></li></ul>'
+            )
+            return FetchedWebDocument(
+                final_url=url,
+                title="统计数据",
+                text="新能源汽车产销情况简析",
+                content_type="text/html",
+                size_bytes=len(html),
+                redirect_count=0,
+                html=html,
+            )
+
+    results = CaamSiteSearchClient(IndexFetcher(), 1).search(
+        "site:caam.org.cn 2026年3月 新能源汽车 销量", 5
+    )
+
+    assert len(results) == 1
+    assert results[0].title == "2026年3月新能源汽车产销情况简析"
+    assert results[0].url == "https://www.caam.org.cn/article/2026/04/5237213.html"
+    assert results[0].published_at == "2026-04-08"
+
+
+def test_image_article_uses_local_ocr_and_preserves_source(tmp_path: Path) -> None:
+    class FakeOCR:
+        def __call__(self, _path):
+            return self
+
+        txts = [
+            "2026年3月新能源汽车产销情况简析",
+            "2026年3月，新能源汽车产销分别完成123.1万辆和125.2万\n辆，销量同比增长1.2%。",
+        ]
+
+    settings_ = settings(tmp_path)
+    database = Database(settings_.database_url)
+    database.create_schema()
+    add_task(database)
+    requested_urls = []
+
+    def fetch_image(url: str) -> Path:
+        requested_urls.append(url)
+        return tmp_path / "report.png"
+
+    collector = PublicSalesCollector(
+        settings_,
+        database.session_factory,
+        URLSafetyValidator(),
+        FakeWebFetcher(),
+        FakeSearchClient(),
+        ocr_engine=FakeOCR(),
+        image_fetcher=fetch_image,
+    )
+    document = FetchedWebDocument(
+        final_url="https://www.caam.org.cn/article/2026/04/5237213.html",
+        title="2026年3月新能源汽车产销情况简析",
+        text="发布时间：2026-04-08",
+        content_type="text/html",
+        size_bytes=100,
+        redirect_count=0,
+        html=(
+            '<img src="/assets/logo.png"><div class="article-body">'
+            '<p><img src="/2026/07/report.png" /></p></div>'
+        ),
+    )
+
+    with database.session() as session:
+        task = session.get(ResearchTask, "task-1")
+    result = collector._parse_document(
+        task,
+        document,
+        SearchResult("2026年3月新能源汽车产销情况简析", document.final_url),
+        2026,
+        3,
+    )
+
+    assert result["sales"] == "125.2"
+    assert result["unit"] == "万辆"
+    assert result["source_url"] == document.final_url
+    assert result["published_at"] == "2026-04-08"
+    assert requested_urls == ["https://www.caam.org.cn/2026/07/report.png"]
+    database.dispose()

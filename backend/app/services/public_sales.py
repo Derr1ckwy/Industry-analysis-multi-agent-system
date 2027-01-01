@@ -2,11 +2,17 @@ import csv
 import io
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
+from uuid import uuid4
+
+import requests
 
 from app.core.config import Settings
 from app.core.errors import DomainError, SourceOperationError
@@ -57,6 +63,68 @@ class CollectionError(RuntimeError):
     pass
 
 
+class CaamListParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.items: list[tuple[str, str, str | None]] = []
+        self.href = None
+        self.title = ""
+        self.title_parts: list[str] = []
+        self.published_at: str | None = None
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag == "li":
+            self.href = None
+            self.title = ""
+            self.title_parts = []
+            self.published_at = None
+        elif tag == "a":
+            self.href = dict(attrs).get("href")
+            self.title_parts = []
+        elif tag == "time":
+            self.published_at = dict(attrs).get("datetime")
+
+    def handle_data(self, data: str) -> None:
+        if self.href is not None:
+            self.title_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self.title = " ".join("".join(self.title_parts).split())
+            self.title_parts = []
+        elif tag == "li" and self.href:
+            if self.title:
+                self.items.append((self.title, self.href, self.published_at))
+            self.href = None
+            self.title = ""
+
+
+class CaamSiteSearchClient:
+    def __init__(self, web_fetcher: SafeWebFetcher, max_pages: int) -> None:
+        self.web_fetcher = web_fetcher
+        self.max_pages = max_pages
+
+    def search(self, query: str, limit: int) -> list[SearchResult]:
+        match = re.search(r"(20\d{2})年(\d{1,2})月", query)
+        if not match:
+            return []
+        year, month = match.groups()
+        expected = f"{year}年{int(month)}月"
+        results: list[SearchResult] = []
+        for page in range(1, self.max_pages + 1):
+            document = self.web_fetcher.fetch(f"https://www.caam.org.cn/list/2/{page}.html")
+            parser = CaamListParser()
+            parser.feed(document.html or document.text)
+            for title, href, published_at in parser.items:
+                if expected in title and "新能源汽车" in title:
+                    results.append(
+                        SearchResult(title, urljoin(document.final_url, href), published_at)
+                    )
+                    if len(results) >= limit:
+                        return results
+        return results
+
+
 class PublicSalesCollector:
     def __init__(
         self,
@@ -65,12 +133,18 @@ class PublicSalesCollector:
         url_validator: URLSafetyValidator,
         web_fetcher: SafeWebFetcher,
         search_client: SearchClient | None = None,
+        ocr_engine=None,
+        image_fetcher: Callable[[str], Path] | None = None,
     ) -> None:
         self.settings = settings
         self.session_factory = session_factory
         self.url_validator = url_validator
         self.web_fetcher = web_fetcher
-        self.search_client = search_client or DuckDuckGoSearchClient()
+        self.ocr_engine = ocr_engine
+        self.image_fetcher = image_fetcher or self._fetch_image
+        self.search_client = search_client or CaamSiteSearchClient(
+            web_fetcher, settings.public_sales_max_index_pages
+        )
 
     def collect(self, task_id: str) -> dict[str, Any]:
         with self.session_factory() as session:
@@ -163,12 +237,10 @@ class PublicSalesCollector:
         context = f"{document.title or ''}\n{text[:800]}"
         if f"{year}年{month}月" not in context:
             raise CollectionError("页面月份与目标月份不一致")
-        sales = None
-        for pattern in SALES_PATTERNS:
-            match = re.search(pattern, text)
-            if match:
-                sales = match.group(1)
-                break
+        sales = self._find_sales(text)
+        if sales is None and document.html:
+            text = f"{text}\n{self._ocr_article_images(document)}"
+            sales = self._find_sales(text)
         if sales is None:
             raise CollectionError("页面中未找到可识别的新能源汽车销量")
         try:
@@ -189,6 +261,87 @@ class PublicSalesCollector:
             "source_url": document.final_url,
             "published_at": published_at,
         }
+
+    @staticmethod
+    def _find_sales(text: str) -> str | None:
+        normalized = re.sub(r"万\s*\n\s*辆", "万辆", text)
+        for pattern in SALES_PATTERNS:
+            match = re.search(pattern, normalized)
+            if match:
+                return match.group(1)
+        return None
+
+    def _ocr_article_images(self, document) -> str:
+        if self.ocr_engine is None:
+            try:
+                from rapidocr import RapidOCR
+            except ImportError as exc:
+                raise CollectionError("图片报告 OCR 依赖未安装") from exc
+            self.ocr_engine = RapidOCR()
+        article_match = re.search(
+            r"<div class=[\"']article-body[\"'][^>]*>(.*?)</div>", document.html, re.DOTALL
+        )
+        article_html = article_match.group(1) if article_match else document.html
+        image_urls = re.findall(r"<img[^>]+src=[\"']([^\"']+)[\"']", article_html)
+        texts: list[str] = []
+        for image_url in image_urls[:3]:
+            url = urljoin(document.final_url, image_url)
+            if not self._is_allowed_url(url):
+                continue
+            path = self.image_fetcher(url)
+            result = self.ocr_engine(str(path))
+            texts.extend(getattr(result, "txts", []))
+        return "\n".join(texts)
+
+    def _fetch_image(self, url: str) -> Path:
+        session = requests.Session()
+        session.trust_env = False
+        current_url = url
+        try:
+            for redirect_count in range(self.settings.max_web_redirects + 1):
+                safe_url = self.url_validator.validate(current_url)
+                try:
+                    response = session.get(
+                        safe_url,
+                        allow_redirects=False,
+                        stream=True,
+                        timeout=self.settings.web_request_timeout_seconds,
+                        headers={"User-Agent": self.settings.web_user_agent},
+                    )
+                except requests.RequestException as exc:
+                    raise CollectionError("图片报告下载失败") from exc
+                try:
+                    if response.status_code in {301, 302, 303, 307, 308}:
+                        if redirect_count >= self.settings.max_web_redirects:
+                            raise CollectionError("图片报告重定向次数过多")
+                        location = response.headers.get("Location")
+                        if not location:
+                            raise CollectionError("图片报告重定向缺少目标地址")
+                        current_url = urljoin(safe_url, location)
+                        continue
+                    if response.status_code != 200:
+                        raise CollectionError("图片报告下载失败")
+                    content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+                    if content_type not in {"image/png", "image/jpeg"}:
+                        raise CollectionError("报告附件不是支持的 PNG/JPEG 图片")
+                    payload = bytearray()
+                    for chunk in response.iter_content(64 * 1024):
+                        payload.extend(chunk)
+                        if len(payload) > self.settings.max_web_bytes:
+                            raise CollectionError("图片报告超过大小限制")
+                    path = (
+                        self.settings.storage_dir
+                        / "public-sales-images"
+                        / f"{uuid4()}{'.png' if content_type == 'image/png' else '.jpg'}"
+                    )
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(payload)
+                    return path
+                finally:
+                    response.close()
+            raise CollectionError("图片报告重定向次数过多")
+        finally:
+            session.close()
 
     def _is_allowed_url(self, url: str) -> bool:
         try:

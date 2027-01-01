@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nev-sales-report-system"
-version = "0.6.0"
+version = "0.6.1"
 description = "LangGraph-based new energy vehicle monthly sales report generation system"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -21,6 +21,7 @@ dependencies = [
     "requests>=2.32,<3.0",
     "ddgs>=9.0,<10.0",
     "pypdf>=6.0,<7.0",
+    "rapidocr>=3.0,<4.0",
     "python-docx>=1.1,<2.0",
     "markdown-it-py>=3.0,<5.0",
     "python-dotenv>=1.0,<2.0",

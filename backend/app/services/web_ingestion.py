@@ -26,6 +26,7 @@ class FetchedWebDocument:
     content_type: str
     size_bytes: int
     redirect_count: int
+    html: str | None = None
 
 
 class VisibleTextParser(HTMLParser):
@@ -90,11 +91,7 @@ class VisibleTextParser(HTMLParser):
             self.title_parts.append(value)
 
     def result(self) -> tuple[str, str | None]:
-        text = "\n".join(
-            line.strip()
-            for line in " ".join(self.parts).splitlines()
-            if line.strip()
-        )
+        text = "\n".join(line.strip() for line in " ".join(self.parts).splitlines() if line.strip())
         title = " ".join(self.title_parts).strip() or None
         return text, title
 
@@ -142,7 +139,7 @@ class SafeWebFetcher:
                     )
                 content_type = self._content_type(response)
                 payload = self._read_limited(response)
-                text, title = self._decode(payload, response, content_type)
+                text, title, raw_html = self._decode(payload, response, content_type)
                 if not text.strip():
                     raise SourceValidationError(
                         "empty_web_page", "Web page did not contain readable text"
@@ -154,6 +151,7 @@ class SafeWebFetcher:
                     content_type=content_type,
                     size_bytes=len(payload),
                     redirect_count=redirect_count,
+                    html=raw_html,
                 )
             finally:
                 response.close()
@@ -224,14 +222,15 @@ class SafeWebFetcher:
         return b"".join(chunks)
 
     @staticmethod
-    def _decode(payload: bytes, response, content_type: str) -> tuple[str, str | None]:
+    def _decode(payload: bytes, response, content_type: str) -> tuple[str, str | None, str | None]:
         encoding = response.encoding or "utf-8"
         try:
             decoded = payload.decode(encoding, errors="replace")
         except LookupError:
             decoded = payload.decode("utf-8", errors="replace")
         if content_type == "text/plain":
-            return decoded.strip(), None
+            return decoded.strip(), None, None
         parser = VisibleTextParser()
         parser.feed(decoded)
-        return parser.result()
+        text, title = parser.result()
+        return text, title, decoded
