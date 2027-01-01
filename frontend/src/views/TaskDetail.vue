@@ -557,6 +557,11 @@ function retry() {
           <p v-if="workflow?.ai_review.comments" class="review-comment">
             {{ workflow.ai_review.comments }}
           </p>
+          <ul v-if="workflow?.ai_review.issues?.length" class="review-issues">
+            <li v-for="issue in workflow.ai_review.issues" :key="issue" class="quality-warning">
+              {{ issue }}
+            </li>
+          </ul>
           <p
             v-for="warning in workflow?.citation_review.warnings || []"
             :key="warning"

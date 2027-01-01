@@ -189,4 +189,15 @@ describe('human review controls', () => {
     })
     wrapper.unmount()
   })
+  it('renders structured issues returned by the model reviewer', () => {
+    workflowState.value.ai_review = {
+      decision: 'reject',
+      comments: '需要修订',
+      issues: ['同比环比及变化趋势：同比基期与指标记录不一致'],
+    }
+    const wrapper = mountDetail()
+
+    expect(wrapper.get('.review-issues').text()).toContain('同比基期与指标记录不一致')
+    wrapper.unmount()
+  })
 })

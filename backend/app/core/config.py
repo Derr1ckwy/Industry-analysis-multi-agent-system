@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     """Runtime settings loaded from environment variables and `.env`."""
 
     app_name: str = "NEV Sales Report API"
-    app_version: str = "0.3.0"
+    app_version: str = "0.4.0"
     environment: str = "development"
     debug: bool = False
     api_prefix: str = "/api"
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     max_web_bytes: int = Field(default=5 * 1024 * 1024, ge=1)
     web_request_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     max_web_redirects: int = Field(default=5, ge=0, le=10)
-    web_user_agent: str = "NEVSalesReportSystem/0.3"
+    web_user_agent: str = "NEVSalesReportSystem/0.4"
     retrieval_backend: Literal["lexical", "chroma"] = "lexical"
     embedding_provider: Literal["openai_compatible"] = "openai_compatible"
     embedding_api_key: SecretStr | None = None
@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     model_request_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
     model_temperature: float = Field(default=0.2, ge=0, le=2)
     model_max_tokens: int = Field(default=4096, ge=256, le=32768)
+    model_max_attempts: int = Field(default=2, ge=1, le=5)
+    model_retry_backoff_seconds: float = Field(default=0.5, ge=0, le=10)
     sse_poll_interval_seconds: float = Field(default=0.5, gt=0, le=10)
     sse_heartbeat_seconds: float = Field(default=15.0, gt=0, le=60)
     workflow_max_workers: int = Field(default=2, ge=1, le=8)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nev-sales-report-system"
-version = "0.3.0"
+version = "0.4.0"
 description = "LangGraph-based new energy vehicle monthly sales report generation system"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

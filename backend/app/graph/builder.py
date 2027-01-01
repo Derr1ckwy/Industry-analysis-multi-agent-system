@@ -47,12 +47,22 @@ def build_research_workflow(
         return {"citation_review": agents.verify(state), "status": "verifying"}
 
     def reviewer_node(state: ResearchState) -> dict[str, Any]:
-        result = agents.review(state)
+        result = dict(agents.review(state))
+        usage = result.pop("_model_usage", None)
         decision = str(result.get("decision", "reject")).lower()
         if decision not in {"pass", "reject"}:
             raise ValueError("Reviewer decision must be 'pass' or 'reject'")
 
-        updates: dict[str, Any] = {"ai_review": result, "status": "ai_review"}
+        metrics = dict(state.get("metrics", {}))
+        model_usages = list(metrics.get("model_usages", []))
+        if isinstance(usage, dict):
+            model_usages.append(usage)
+        metrics["model_usages"] = model_usages
+        updates: dict[str, Any] = {
+            "ai_review": result,
+            "metrics": metrics,
+            "status": "ai_review",
+        }
         if decision == "reject":
             can_revise = state.get("revision_count", 0) < state.get("max_revisions", 0)
             updates["ai_review"] = {**result, "should_revise": can_revise}

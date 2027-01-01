@@ -102,7 +102,12 @@ export interface Workflow {
     warnings?: string[]
     issue_count?: number
   }
-  ai_review: { decision?: string; comments?: string; scores?: Record<string, number> }
+  ai_review: {
+    decision?: string
+    comments?: string
+    scores?: Record<string, number>
+    issues?: string[]
+  }
   human_review: { action?: string; feedback?: string }
   metrics: Record<string, unknown>
 }

@@ -5,7 +5,7 @@ from typing import Any
 from app.graph.agents import EvidenceGroundedAgentSuite, ModelBackedAgentSuite
 from app.graph.state import ResearchState
 from app.repositories.sales_repository import SalesRepository
-from app.services.model_client import ChatModelClient, ModelRequest
+from app.services.model_client import ChatModelClient, ModelProviderError, ModelRequest
 from app.services.sales_analysis import SalesAnalysisService
 
 SALES_OUTLINE = [
@@ -159,9 +159,17 @@ class SalesEvidenceAgentSuite(EvidenceGroundedAgentSuite):
 
 
 class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
-    def __init__(self, retriever, session_factory, model_client: ChatModelClient) -> None:
+    def __init__(
+        self,
+        retriever,
+        session_factory,
+        model_client: ChatModelClient,
+        *,
+        review_with_model: bool = True,
+    ) -> None:
         super().__init__(retriever, session_factory)
         self.model_client = model_client
+        self.review_with_model = review_with_model
 
     def write(self, state: ResearchState) -> dict[str, Any] | str:
         if not state.get("sales_metrics"):
@@ -199,6 +207,74 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
         )
         result = self.model_client.generate(request)
         return {"content": result.content, "usage": result.usage_payload(node="analyst")}
+
+    def review(self, state: ResearchState) -> dict[str, Any]:
+        deterministic = super().review(state)
+        if not self.review_with_model or not state.get("citation_review", {}).get("passed", False):
+            return deterministic
+        request = ModelRequest(
+            system_prompt=(
+                "你是新能源汽车月度销量报告的质量审查员。只审查给定草稿、指标和证据，"
+                "不得修改或补充任何数值。检查五个固定章节是否齐全，数字、单位、比较基期是否正确，"
+                "解释是否得到原文支持，是否把同期变化误写为因果关系，是否包含预测或投资建议。"
+                "确定性检查已经通过的事实仍需审阅，不得仅因引用存在就判定解释成立。"
+                "只输出一个 JSON 对象，不要输出 Markdown。格式为："
+                '{"decision":"pass 或 reject","comments":"具体审查结论",'
+                '"scores":{"structure":0到1,"explanation":0到1},"issues":["问题位置与原因"]}'
+            ),
+            user_prompt=(
+                f"报告草稿：\n{state.get('draft_markdown', '')}\n\n"
+                f"结构化指标：{json.dumps(state.get('sales_metrics', []), ensure_ascii=False)}\n"
+                f"文本证据：{json.dumps(state.get('evidence_items', []), ensure_ascii=False)}\n"
+                f"确定性检查：{json.dumps(state.get('citation_review', {}), ensure_ascii=False)}\n"
+                "请核对草稿并给出结论。存在实质问题时 reject，否则 pass。"
+            ),
+            json_mode=True,
+        )
+        result = self.model_client.generate(request)
+        review = parse_model_review(result.content)
+        review["scores"]["citation"] = deterministic["scores"]["citation"]
+        review["_model_usage"] = result.usage_payload(node="reviewer")
+        return review
+
+
+def parse_model_review(content: str) -> dict[str, Any]:
+    text = content.strip()
+    if text.startswith("```") and text.endswith("```"):
+        lines = text.splitlines()
+        text = "\n".join(lines[1:-1]).strip()
+    try:
+        review, end = json.JSONDecoder().raw_decode(text)
+        if text[end:].strip():
+            raise ValueError("Trailing content")
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise ModelProviderError("Reviewer returned invalid structured JSON") from exc
+    if not isinstance(review, dict):
+        raise ModelProviderError("Reviewer response must be a JSON object")
+    decision = str(review.get("decision", "")).lower()
+    if decision not in {"pass", "reject"}:
+        raise ModelProviderError("Reviewer decision must be pass or reject")
+    comments = str(review.get("comments", "")).strip()
+    if not comments:
+        raise ModelProviderError("Reviewer comments are required")
+    raw_scores = review.get("scores")
+    if not isinstance(raw_scores, dict):
+        raise ModelProviderError("Reviewer scores must be an object")
+    scores: dict[str, float] = {}
+    for name in ["structure", "explanation"]:
+        value = raw_scores.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            raise ModelProviderError(f"Reviewer score '{name}' must be between 0 and 1")
+        scores[name] = float(value)
+    raw_issues = review.get("issues", [])
+    if not isinstance(raw_issues, list) or any(not isinstance(item, str) for item in raw_issues):
+        raise ModelProviderError("Reviewer issues must be a string array")
+    return {
+        "decision": decision,
+        "comments": comments,
+        "scores": scores,
+        "issues": [item.strip() for item in raw_issues if item.strip()],
+    }
 
 
 def format_number(value) -> str:
