@@ -17,7 +17,8 @@ def main() -> None:
         for index in range(16)
     )
     content = (
-        "# 新能源汽车行业研究报告\n\n"
+        "# 2025年3月中国新能源汽车销量分析报告——"
+        "数据口径、同比环比、年内累计及证据可追溯性综合排版验收样本\n\n"
         "## 研究范围与主要观察\n\n"
         "本报告使用合成样本检验报告导出的中文排版、版本标识和引用定位。"
         "报告正文应与保存版本一致，引用来源随版本保存。样本只能支持流程演示 [1]。\n\n"
@@ -56,8 +57,55 @@ def main() -> None:
                 "ordinal": 0,
                 "page_no": 2,
                 "quote": "合成样本用于验证引用与排版，不代表真实行业统计。",
-                "url": "https://example.com/research",
+                "url": "https://example.com/research/monthly-sales/2025-03/statistical-caliber-and-source-tracking",
             }
+        ],
+        sales_metrics=[
+            {
+                "metric_type": "monthly",
+                "period": "2025-03",
+                "value": 120000,
+                "unit": "辆",
+                "base_period": None,
+                "base_value": None,
+                "reason": "",
+            },
+            {
+                "metric_type": "mom",
+                "period": "2025-03",
+                "value": 50,
+                "unit": "%",
+                "base_period": "2025-02",
+                "base_value": 80000,
+                "reason": "",
+            },
+            {
+                "metric_type": "yoy",
+                "period": "2025-03",
+                "value": 20,
+                "unit": "%",
+                "base_period": "2024-03",
+                "base_value": 100000,
+                "reason": "",
+            },
+            {
+                "metric_type": "ytd",
+                "period": "2025-03",
+                "value": 290000,
+                "unit": "辆",
+                "base_period": "2025-01",
+                "base_value": None,
+                "reason": "",
+            },
+        ],
+        sales_trend=[
+            {
+                "month": f"2025-{index:02d}",
+                "sales_volume": 70000 + index * 10000,
+                "source_url": f"https://example.com/nev/2025-{index:02d}",
+                "published_at": "2025-04-10",
+            }
+            for index in range(1, 4)
         ],
     )
     target.parent.mkdir(parents=True, exist_ok=True)
