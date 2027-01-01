@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from io import BytesIO
+from pathlib import Path
 
 from docx import Document
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
@@ -29,6 +30,8 @@ class ReportDocument:
     evidence: list[dict] | None
     sales_metrics: list[dict] | None = None
     sales_trend: list[dict] | None = None
+    trend_chart_path: Path | None = None
+    trend_chart_url: str | None = None
 
     @property
     def status_label(self) -> str:
@@ -111,6 +114,8 @@ def render_markdown(report: ReportDocument) -> bytes:
         escaped = re.sub(r"([\\`*_{}\[\]()<>#+.!|~])", r"\\\1", line)
         escaped = re.sub(r"(?m)^(\s*)-", r"\1\\-", escaped)
         text += escaped + "\n\n"
+    if report.trend_chart_url:
+        text += f"\n\n## 月度销量趋势图\n\n![月度销量趋势图]({report.trend_chart_url})\n"
     return text.encode("utf-8")
 
 
@@ -292,6 +297,9 @@ def render_docx(report: ReportDocument) -> bytes:
         elif kind == "hr":
             document.add_paragraph()
         index += 1
+    if report.trend_chart_path:
+        document.add_heading("月度销量趋势图", level=1)
+        document.add_picture(str(report.trend_chart_path), width=Inches(6.4))
     if report.sales_metrics is not None:
         document.add_heading("本版本指标快照", level=1)
         for line in sales_metric_lines(report.sales_metrics, report.sales_trend or []):

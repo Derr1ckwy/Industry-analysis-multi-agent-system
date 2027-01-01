@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -10,11 +12,13 @@ from app.domain.models import (
     Source,
     WorkflowRun,
 )
+from app.services.trend_chart import render_trend_chart
 
 
 class WorkflowRepository:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, storage_dir: Path | None = None) -> None:
         self.session = session
+        self.storage_dir = storage_dir
 
     def latest_run(self, task_id: str) -> WorkflowRun | None:
         return self.session.scalar(
@@ -93,6 +97,10 @@ class WorkflowRepository:
         )
         self.session.add(report)
         self.session.flush()
+        if self.storage_dir is not None and sales_trend:
+            report.trend_chart_path = render_trend_chart(
+                self.storage_dir, task_id, report.id, sales_trend
+            )
         if evidence_items is not None:
             self.session.add(
                 ReportEvidenceSnapshot(

@@ -67,6 +67,9 @@ const selectedReport = computed(() =>
 const content = computed(
   () => selectedReport.value?.content_md ?? workflow.value?.final_report ?? '',
 )
+const trendChartUrl = computed(
+  () => selectedReport.value?.trend_chart_url ?? reports.value[0]?.trend_chart_url ?? '',
+)
 const reportContent = computed(() =>
   selectedVersion.value
     ? content.value
@@ -420,6 +423,21 @@ function retry() {
                   }}</span
                 >
               </div>
+              <a
+                v-if="trendChartUrl"
+                class="trend-chart-link"
+                :href="trendChartUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  class="trend-chart-image"
+                  :src="trendChartUrl"
+                  alt="当前报告版本的月度销量趋势图"
+                  loading="lazy"
+                />
+                <span class="trend-chart-caption">当前已保存版本的趋势图，点击查看大图</span>
+              </a>
               <MarkdownReport :content="reportContent" />
             </div>
             <div v-else class="empty-state report-empty">
@@ -625,3 +643,27 @@ function retry() {
     </div>
   </dialog>
 </template>
+
+<style scoped>
+.trend-chart-link {
+  display: block;
+  margin: 14px 0 20px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f8faf9;
+}
+.trend-chart-image {
+  display: block;
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+}
+.trend-chart-caption {
+  display: block;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+</style>

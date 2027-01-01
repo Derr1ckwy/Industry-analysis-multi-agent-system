@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_app_settings, get_session
@@ -25,6 +26,22 @@ def list_report_versions(
     TaskService(session).get_task(task_id)
     reports = WorkflowRepository(session).list_reports(task_id)
     return [ReportVersionRead.from_entity(report) for report in reports]
+
+
+@router.get("/{report_id}/trend-chart")
+def get_trend_chart(
+    task_id: str,
+    report_id: str,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_app_settings),
+):
+    report = ReportExportService(session, settings).get_report(task_id, report_id)
+    path = ReportExportService(session, settings).trend_chart_path(report)
+    return FileResponse(
+        path,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get("/{report_id}/diff", response_model=ReportDiffRead)

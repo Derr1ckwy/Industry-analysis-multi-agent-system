@@ -187,6 +187,7 @@ class ReportVersion(Base):
         ForeignKey("sales_data_batches.id", ondelete="SET NULL"), nullable=True
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False)
+    trend_chart_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     content_md: Mapped[str] = mapped_column(Text, nullable=False)
     created_by: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)

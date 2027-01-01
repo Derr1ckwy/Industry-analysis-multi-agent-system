@@ -116,6 +116,7 @@ export interface Report {
   task_id: string
   sales_batch_id?: string | null
   version: number
+  trend_chart_url?: string | null
   content_md: string
   created_by: string
   status: string

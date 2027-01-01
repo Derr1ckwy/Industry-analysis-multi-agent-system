@@ -53,7 +53,10 @@ class Database:
                 "statistical_object": "VARCHAR(100) NOT NULL DEFAULT '中国新能源汽车'",
                 "statistical_caliber": "VARCHAR(100) NOT NULL DEFAULT '批发销量（含出口）'",
             },
-            "report_versions": {"sales_batch_id": "VARCHAR(36)"},
+            "report_versions": {
+                "sales_batch_id": "VARCHAR(36)",
+                "trend_chart_path": "TEXT",
+            },
             "sales_data_batches": {
                 "collection_metadata": "JSON NOT NULL DEFAULT '{}'",
             },

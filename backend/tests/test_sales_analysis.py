@@ -1,4 +1,6 @@
+import io
 import sqlite3
+from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 
@@ -209,6 +211,14 @@ def test_sales_workflow_generates_fixed_report_with_metric_and_text_evidence(
 
     reports = client.get(f"/api/tasks/{task['id']}/reports").json()
     assert reports[0]["sales_batch_id"] == workflow["sales_batch_id"]
+    assert (
+        reports[0]["trend_chart_url"]
+        == f"/api/tasks/{task['id']}/reports/{reports[0]['id']}/trend-chart"
+    )
+    chart = client.get(reports[0]["trend_chart_url"])
+    assert chart.status_code == 200
+    assert chart.headers["content-type"].startswith("image/png")
+    assert chart.content.startswith(b"\x89PNG")
     with client.app.state.database.session() as session:
         report = session.get(ReportVersion, reports[0]["id"])
         snapshot = session.get(ReportEvidenceSnapshot, report.id)
@@ -222,6 +232,14 @@ def test_sales_workflow_generates_fixed_report_with_metric_and_text_evidence(
     download = client.get(exported.json()["download_url"])
     assert "本版本指标快照" in download.text
     assert "2025-03" in download.text
+
+    docx_export = client.post(
+        f"/api/tasks/{task['id']}/reports/{report.id}/exports", json={"format": "docx"}
+    )
+    assert docx_export.status_code == 201
+    docx_download = client.get(docx_export.json()["download_url"])
+    with ZipFile(io.BytesIO(docx_download.content)) as archive:
+        assert any(name.startswith("word/media/") for name in archive.namelist())
 
 
 def test_sales_data_is_isolated_by_task(client: TestClient) -> None:

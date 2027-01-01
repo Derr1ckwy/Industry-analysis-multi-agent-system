@@ -183,7 +183,9 @@ class PublicSalesCollector:
         rows: list[dict[str, str]] = []
         warnings: list[str] = []
         sources: list[str] = []
-        months = required_collection_months(task.report_month)
+        months = required_collection_months(
+            task.report_month, self.settings.public_sales_history_months
+        )
         for index, (year, month) in enumerate(months):
             try:
                 row = self._collect_month(task, year, month)
@@ -477,9 +479,19 @@ class PublicSalesCollector:
         }
 
 
-def required_collection_months(report_month: str) -> list[tuple[int, int]]:
+def required_collection_months(
+    report_month: str, history_months: int = 12
+) -> list[tuple[int, int]]:
     year, month = map(int, report_month.split("-"))
-    return [(year, value) for value in range(1, month + 1)] + [(year - 1, month)]
+    end = year * 12 + month - 1
+    months = [
+        (absolute // 12, absolute % 12 + 1)
+        for absolute in range(end - history_months + 1, end + 1)
+    ]
+    previous_year = (year - 1, month)
+    if previous_year not in months:
+        months.append(previous_year)
+    return months
 
 
 def _extract_publication_date(text: str) -> str | None:

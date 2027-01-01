@@ -6,7 +6,12 @@ from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_session, get_workflow_graph, get_workflow_runner
+from app.api.dependencies import (
+    get_app_settings,
+    get_session,
+    get_workflow_graph,
+    get_workflow_runner,
+)
 from app.core.config import Settings
 from app.domain.enums import TaskStatus
 from app.schemas.tasks import (
@@ -88,8 +93,9 @@ def get_workflow_state(
     task_id: str,
     session: Session = Depends(get_session),
     graph=Depends(get_workflow_graph),
+    settings: Settings = Depends(get_app_settings),
 ) -> WorkflowStateRead:
-    return WorkflowService(session, graph).get_state(task_id)
+    return WorkflowService(session, graph, settings.storage_dir).get_state(task_id)
 
 
 @router.post(

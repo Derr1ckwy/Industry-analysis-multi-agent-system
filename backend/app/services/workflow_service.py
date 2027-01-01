@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -14,11 +15,12 @@ from app.services.task_service import TaskService
 
 
 class WorkflowService:
-    def __init__(self, session: Session, graph) -> None:
+    def __init__(self, session: Session, graph, storage_dir: Path | None = None) -> None:
         self.session = session
         self.graph = graph
+        self.storage_dir = storage_dir
         self.tasks = TaskRepository(session)
-        self.workflow = WorkflowRepository(session)
+        self.workflow = WorkflowRepository(session, storage_dir)
 
     def prepare_start(self, task_id: str) -> WorkflowRun:
         task = TaskService(self.session).get_task(task_id)

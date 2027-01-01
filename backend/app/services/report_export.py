@@ -38,6 +38,15 @@ class ReportExportService:
             raise ResourceNotFoundError("report", report_id)
         return report
 
+    def trend_chart_path(self, report: ReportVersion) -> Path:
+        if not report.trend_chart_path:
+            raise ResourceNotFoundError("trend_chart", report.id)
+        root = (self.settings.storage_dir / "charts" / report.task_id).resolve()
+        candidate = (self.settings.storage_dir / report.trend_chart_path).resolve()
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            raise ResourceNotFoundError("trend_chart", report.id)
+        return candidate
+
     def create(self, task_id: str, report_id: str, export_format: str) -> ReportExportRead:
         report = self.get_report(task_id, report_id)
         task = TaskService(self.session).get_task(task_id)
@@ -54,6 +63,12 @@ class ReportExportService:
             evidence=snapshot.items if snapshot else None,
             sales_metrics=snapshot.sales_metrics if snapshot else None,
             sales_trend=snapshot.sales_trend if snapshot else None,
+            trend_chart_path=self.trend_chart_path(report) if report.trend_chart_path else None,
+            trend_chart_url=(
+                f"/api/tasks/{task_id}/reports/{report_id}/trend-chart"
+                if report.trend_chart_path
+                else None
+            ),
         )
         content = render_markdown(metadata) if export_format == "md" else render_docx(metadata)
         artifact_id = str(uuid4())

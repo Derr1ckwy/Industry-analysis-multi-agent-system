@@ -23,7 +23,8 @@
 - 数字溯源：`[M:monthly]`、`[M:mom]`、`[M:yoy]`、`[M:ytd]` 关联指标快照，文本使用编号引用。
 - 执行可靠性：后台队列、SSE、取消、有限修订、失败重试、检查点和服务重启恢复。
 - 工作台：数据批次与错误展示、四项指标卡、趋势图、原始记录、运行事件和模型用量。
-- 成果管理：人工编辑、版本冲突保护、版本对比、证据/指标快照、Markdown/DOCX 下载及哈希校验。
+- 成果管理：人工编辑、版本冲突保护、版本对比、证据/指标快照、趋势图、Markdown/DOCX 下载及哈希校验。
+- 图表交付：最近 12 个月销量趋势 PNG，网页直接预览，DOCX 内嵌同版本图片，并提供独立图片链接。
 
 系统不包含销量预测或投资建议。测试 CSV 和文本均为合成样本，不作为真实权威统计；
 真实公开数据、真实模型与真实嵌入服务质量仍需单独联调与评价。
@@ -116,6 +117,7 @@ month,object,caliber,sales,unit,source_url,published_at
 | POST | `/api/tasks/{task_id}/sources/reindex` | 重建当前任务的语义索引；词项模式返回说明 |
 | GET | `/api/tasks/{task_id}/sources/{source_id}/chunks` | 查询证据分块 |
 | GET | `/api/tasks/{task_id}/reports` | 查询报告版本及关联数据批次 |
+| GET | `/api/tasks/{task_id}/reports/{report_id}/trend-chart` | 下载当前报告版本的趋势图 PNG |
 | GET | `/api/tasks/{task_id}/reports/{report_id}/diff` | 报告版本逐行对比 |
 | POST | `/api/tasks/{task_id}/reports/{report_id}/exports` | 导出指定版本 MD/DOCX |
 | GET | `/api/tasks/{task_id}/reports/{report_id}/exports/{artifact_id}/download` | 校验后下载附件 |

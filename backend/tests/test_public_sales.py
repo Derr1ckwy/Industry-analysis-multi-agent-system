@@ -85,6 +85,7 @@ def settings(tmp_path: Path) -> Settings:
         storage_dir=tmp_path / "storage",
         workflow_checkpoint_path=tmp_path / "checkpoint.sqlite",
         public_sales_delay_seconds=0,
+        public_sales_history_months=3,
     )
 
 

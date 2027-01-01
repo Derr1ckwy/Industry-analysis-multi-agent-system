@@ -117,6 +117,10 @@ test('evidence → rejection → revised report → edited approval → persiste
   await page.getByRole('button', { name: '关闭证据分块' }).click()
   await page.getByRole('button', { name: '生成月报', exact: true }).click()
   await expect(page.locator('.task-meta .status-badge')).toHaveText('待人工审核')
+  await expect(page.locator('.trend-chart-image')).toBeVisible()
+  expect(
+    await page.locator('.trend-chart-image').evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThan(0)
   await expect(page.locator('.markdown-report')).toContainText('[1]')
   await page.getByRole('button', { name: '驳回并修订', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('填写具体的修改意见')

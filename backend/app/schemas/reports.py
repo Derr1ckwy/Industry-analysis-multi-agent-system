@@ -11,6 +11,7 @@ class ReportVersionRead(BaseModel):
     task_id: str
     sales_batch_id: str | None
     version: int
+    trend_chart_url: str | None
     content_md: str
     created_by: str
     status: str
@@ -23,6 +24,11 @@ class ReportVersionRead(BaseModel):
             task_id=report.task_id,
             sales_batch_id=report.sales_batch_id,
             version=report.version,
+            trend_chart_url=(
+                f"/api/tasks/{report.task_id}/reports/{report.id}/trend-chart"
+                if report.trend_chart_path
+                else None
+            ),
             content_md=report.content_md,
             created_by=report.created_by,
             status=report.status,

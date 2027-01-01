@@ -60,7 +60,7 @@ class WorkflowRunner:
             if self.closing or len(self.futures) >= self.settings.workflow_max_pending:
                 raise WorkflowCapacityError()
             with self.database.session() as session:
-                service = WorkflowService(session, self.graph)
+                service = WorkflowService(session, self.graph, self.settings.storage_dir)
                 if operation == "start":
                     run = service.prepare_start(task_id)
                 elif operation == "review" and review is not None:
@@ -198,12 +198,12 @@ class WorkflowRunner:
                         task = TaskService(session).get_task(task_id)
                         if self.closing or task.status == TaskStatus.CANCELLED.value:
                             # A completed network call can still incur usage after cancellation.
-                            WorkflowService(session, self.graph).persist_usages(
-                                task_id, output.get("metrics", {})
-                            )
+                            WorkflowService(
+                                session, self.graph, self.settings.storage_dir
+                            ).persist_usages(task_id, output.get("metrics", {}))
                             session.commit()
                         self._ensure_running(task)
-                        WorkflowService(session, self.graph).record_node(
+                        WorkflowService(session, self.graph, self.settings.storage_dir).record_node(
                             task,
                             node,
                             output,
@@ -219,7 +219,7 @@ class WorkflowRunner:
                 self._ensure_running(task)
                 run = session.get(WorkflowRun, run_id)
                 run.status = "finished"
-                WorkflowService(session, self.graph).persist_snapshot(
+                WorkflowService(session, self.graph, self.settings.storage_dir).persist_snapshot(
                     task, snapshot.values, snapshot.next
                 )
         except Exception as exc:
