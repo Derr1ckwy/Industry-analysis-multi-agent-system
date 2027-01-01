@@ -70,4 +70,17 @@ describe('API contract and errors', () => {
       message: '研究服务暂时不可用，请稍后重试。',
     })
   })
+  it('uses the source reindex endpoint and returns its operational message', async () => {
+    const result = {
+      backend: 'chroma',
+      indexed_chunks: 3,
+      message: '已为当前任务重建 3 个证据分块的语义索引。',
+    }
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(result), { status: 200 }))
+    vi.stubGlobal('fetch', fetcher)
+
+    await expect(api.reindexSources('task/id')).resolves.toEqual(result)
+    expect(fetcher.mock.calls[0][0]).toBe('/api/tasks/task%2Fid/sources/reindex')
+    expect(fetcher.mock.calls[0][1]).toMatchObject({ method: 'POST' })
+  })
 })

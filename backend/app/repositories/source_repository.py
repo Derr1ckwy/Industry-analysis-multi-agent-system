@@ -38,6 +38,17 @@ class SourceRepository:
         )
         return list(self.session.scalars(statement))
 
+    def list_ready_sources(self, task_id: str) -> list[Source]:
+        statement = (
+            select(Source)
+            .where(
+                Source.task_id == task_id,
+                Source.processing_status == SourceStatus.READY.value,
+            )
+            .order_by(Source.created_at.asc())
+        )
+        return list(self.session.scalars(statement))
+
     def get_for_task(self, task_id: str, source_id: str) -> Source | None:
         statement = select(Source).where(
             Source.id == source_id,

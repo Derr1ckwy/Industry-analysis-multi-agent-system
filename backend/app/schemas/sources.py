@@ -46,6 +46,12 @@ class SourceRead(BaseModel):
         )
 
 
+class SourceIndexRead(BaseModel):
+    backend: str
+    indexed_chunks: int
+    message: str
+
+
 class SourceChunkRead(BaseModel):
     id: str
     source_id: str

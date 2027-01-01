@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { FileText, Link2, Upload, ExternalLink, X, ChevronRight } from 'lucide-vue-next'
+import { FileText, Link2, Upload, ExternalLink, X, ChevronRight, RefreshCw } from 'lucide-vue-next'
 import { api } from '../api'
 import type { Source, SourceChunk, TaskStatus } from '../types'
 import { canEditSources } from '../lib/presentation'
@@ -9,6 +9,7 @@ const emit = defineEmits<{ changed: []; busy: [value: boolean] }>()
 const url = ref('')
 const busy = ref(false)
 const error = ref('')
+const notice = ref('')
 const inspected = ref<Source | null>(null)
 const chunks = ref<SourceChunk[]>([])
 const chunkLoading = ref(false)
@@ -23,6 +24,7 @@ watch(
     inspected.value = null
     chunks.value = []
     error.value = ''
+    notice.value = ''
     url.value = ''
   },
 )
@@ -30,6 +32,7 @@ async function perform(operation: () => Promise<unknown>) {
   if (busy.value) return
   busy.value = true
   error.value = ''
+  notice.value = ''
   try {
     await operation()
   } catch (reason) {
@@ -86,6 +89,12 @@ async function inspect(source: Source) {
 function processSource(sourceId: string) {
   return perform(() => api.process(props.taskId, sourceId))
 }
+function reindex() {
+  return perform(async () => {
+    const result = await api.reindexSources(props.taskId)
+    notice.value = result.message
+  })
+}
 function closeChunks() {
   viewGeneration++
   inspected.value = null
@@ -101,6 +110,7 @@ function closeChunks() {
       <span class="muted small">PDF / TXT / 网页</span>
     </div>
     <div v-if="error" class="alert error" role="alert">{{ error }}</div>
+    <div v-if="notice" class="alert success" role="status">{{ notice }}</div>
     <div v-if="mutable" class="source-inputs">
       <label class="upload-zone" :class="{ disabled: busy }"
         ><Upload :size="22" /><strong>{{ busy ? '资料处理中…' : '上传本地资料' }}</strong
@@ -123,6 +133,9 @@ function closeChunks() {
         /><button class="button subtle compact" :disabled="busy || !url.trim()">添加</button>
       </form>
       <p class="source-hint">网页添加后需点击“抓取正文”，仅已就绪资料会参与研究。</p>
+      <button class="button subtle compact" :disabled="busy" @click="reindex">
+        <RefreshCw :size="13" />重建语义索引
+      </button>
     </div>
     <p v-else class="source-hint source-locked">资料已锁定，当前阶段可以查阅来源与证据分块。</p>
     <div v-if="!sources.length" class="small-empty">

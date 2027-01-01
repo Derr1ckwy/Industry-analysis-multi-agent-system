@@ -14,7 +14,7 @@ from app.db.database import Database
 from app.graph.agents import ResearchAgentSuite
 from app.graph.checkpoint import create_workflow_checkpointer
 from app.graph.sales_agents import SalesEvidenceAgentSuite, SalesModelBackedAgentSuite
-from app.services.evidence_retrieval import SQLAlchemyEvidenceRetriever
+from app.services.evidence_retrieval import create_evidence_retriever
 from app.services.model_client import create_model_client
 from app.services.url_safety import URLSafetyValidator
 from app.services.web_ingestion import SafeWebFetcher
@@ -37,7 +37,7 @@ def create_app(
         )
         configured_agents = agent_suite
         if configured_agents is None:
-            retriever = SQLAlchemyEvidenceRetriever(database.session_factory)
+            retriever = create_evidence_retriever(app_settings, database.session_factory)
             model_client = create_model_client(app_settings)
             configured_agents = (
                 SalesModelBackedAgentSuite(

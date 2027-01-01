@@ -59,6 +59,11 @@ export interface Source {
   chunk_count: number
   size_bytes: number | null
 }
+export interface SourceIndexResult {
+  backend: 'lexical' | 'chroma'
+  indexed_chunks: number
+  message: string
+}
 export interface SourceChunk {
   id: string
   source_id: string

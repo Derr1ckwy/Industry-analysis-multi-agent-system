@@ -53,6 +53,12 @@ async function createTask(page: Page, topic: string, withSales = true) {
   if (withSales) await importSales(page)
 }
 
+test('lexical retrieval mode explains that vector reindexing is unnecessary', async ({ page }) => {
+  await createTask(page, '词项索引提示验收')
+  await page.getByRole('button', { name: '重建语义索引', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('当前使用词项检索，无需重建向量索引')
+})
+
 test('rejected CSV is actionable and a corrected batch drives metrics and trend charts', async ({
   page,
 }, testInfo) => {

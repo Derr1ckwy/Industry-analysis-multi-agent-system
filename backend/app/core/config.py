@@ -10,20 +10,28 @@ class Settings(BaseSettings):
     """Runtime settings loaded from environment variables and `.env`."""
 
     app_name: str = "NEV Sales Report API"
-    app_version: str = "0.2.0"
+    app_version: str = "0.3.0"
     environment: str = "development"
     debug: bool = False
     api_prefix: str = "/api"
     database_url: str = "sqlite:///./data/research.db"
     storage_dir: Path = Path("data")
     workflow_checkpoint_path: Path = Path("data/workflow_checkpoints.sqlite")
+    chroma_dir: Path | None = None
     cors_origins: str = "http://localhost:5173"
     max_upload_bytes: int = Field(default=20 * 1024 * 1024, ge=1)
     max_sales_upload_bytes: int = Field(default=5 * 1024 * 1024, ge=1)
     max_web_bytes: int = Field(default=5 * 1024 * 1024, ge=1)
     web_request_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     max_web_redirects: int = Field(default=5, ge=0, le=10)
-    web_user_agent: str = "IndustryResearchSystem/0.1"
+    web_user_agent: str = "NEVSalesReportSystem/0.3"
+    retrieval_backend: Literal["lexical", "chroma"] = "lexical"
+    embedding_provider: Literal["openai_compatible"] = "openai_compatible"
+    embedding_api_key: SecretStr | None = None
+    embedding_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
+    embedding_model: str = "embedding-3"
+    embedding_request_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    embedding_batch_size: int = Field(default=16, ge=1, le=64)
     model_provider: Literal["offline", "openai_compatible"] = "offline"
     model_api_key: SecretStr | None = None
     model_base_url: str = ""
@@ -45,6 +53,10 @@ class Settings(BaseSettings):
     )
 
     @property
+    def chroma_path(self) -> Path:
+        return self.chroma_dir or self.storage_dir / "chroma"
+
+    @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
@@ -54,6 +66,13 @@ class Settings(BaseSettings):
             raise ValueError("IRA_WORKFLOW_MAX_PENDING must be >= IRA_WORKFLOW_MAX_WORKERS")
         if self.text_chunk_overlap >= self.text_chunk_size:
             raise ValueError("IRA_TEXT_CHUNK_OVERLAP must be smaller than IRA_TEXT_CHUNK_SIZE")
+        if self.retrieval_backend == "chroma":
+            if self.embedding_api_key is None or not self.embedding_api_key.get_secret_value():
+                raise ValueError("IRA_EMBEDDING_API_KEY is required for Chroma retrieval")
+            if not self.embedding_base_url.strip():
+                raise ValueError("IRA_EMBEDDING_BASE_URL is required for Chroma retrieval")
+            if not self.embedding_model.strip():
+                raise ValueError("IRA_EMBEDDING_MODEL is required for Chroma retrieval")
         if self.model_provider != "offline":
             if self.model_api_key is None or not self.model_api_key.get_secret_value():
                 raise ValueError("IRA_MODEL_API_KEY is required for the configured model provider")

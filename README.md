@@ -14,7 +14,8 @@
 - CSV 数据批次：中英文表头、UTF-8、大小限制、原始文件快照、SHA-256、版本及逐行校验日志。
 - 数据校验：重复、缺失、负值、非法月份、跨对象、跨口径、报告月之后数据及单位统一。
 - 确定性指标：当月销量、同比、环比、年内累计；缺基期、零基数和累计缺月返回明确原因。
-- 解释性资料：PDF/TXT 上传、指定公开网页、安全重定向、文本分块、哈希去重和词项检索。
+- 解释性资料：PDF/TXT 上传、指定公开网页、安全重定向、文本分块和哈希去重。
+- 可替换检索：默认词项基线；可选 Chroma 持久化语义索引、任务隔离、来源替换和手动重建。
 - 七节点 LangGraph：月报规划、指标与证据检索、撰写、引用检查、自动审查、人工审核和保存。
 - 固定月报：数据口径与来源、当月销量概况、同比环比及变化趋势、解释与局限、参考来源。
 - 数字溯源：`[M:monthly]`、`[M:mom]`、`[M:yoy]`、`[M:ytd]` 关联指标快照，文本使用编号引用。
@@ -23,7 +24,7 @@
 - 成果管理：人工编辑、版本冲突保护、版本对比、证据/指标快照、Markdown/DOCX 下载及哈希校验。
 
 系统不包含销量预测或投资建议。测试 CSV 和文本均为合成样本，不作为真实权威统计；
-真实公开数据、真实模型质量和 Chroma 语义检索仍需单独联调与评价。
+真实公开数据、真实模型与真实嵌入服务质量仍需单独联调与评价。
 
 ## 目录
 
@@ -41,13 +42,14 @@ pyproject.toml              Python 依赖与工具配置
 
 ## 本地开发
 
-要求 Python 3.11 或 3.12、Node.js 22.12+（推荐 Node 24 LTS）。
+要求 Python 3.11—3.13、Node.js 22.12+（推荐 Node 24 LTS）。当前 Chroma 验收使用项目 `.venv` 中的 Python 3.13.5。
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
+# 仅运行旧课题原型时才需要额外执行：pip install -e .[legacy]
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 uvicorn app.main:app --app-dir backend --reload
 ```
@@ -107,6 +109,7 @@ month,object,caliber,sales,unit,source_url,published_at
 | POST | `/api/tasks/{task_id}/sources/urls` | 登记公开网页来源 |
 | GET | `/api/tasks/{task_id}/sources` | 查询资料列表 |
 | POST | `/api/tasks/{task_id}/sources/{source_id}/process` | 抓取并解析网页 |
+| POST | `/api/tasks/{task_id}/sources/reindex` | 重建当前任务的语义索引；词项模式返回说明 |
 | GET | `/api/tasks/{task_id}/sources/{source_id}/chunks` | 查询证据分块 |
 | GET | `/api/tasks/{task_id}/reports` | 查询报告版本及关联数据批次 |
 | GET | `/api/tasks/{task_id}/reports/{report_id}/diff` | 报告版本逐行对比 |
@@ -133,6 +136,9 @@ npm run test:e2e
 ## 配置与限制
 
 - `.env`、数据库、上传文件、导出文件、本地资料与密钥均由 Git 忽略。
+- `IRA_RETRIEVAL_BACKEND=chroma` 启用语义检索，需配置 `IRA_EMBEDDING_API_KEY`、
+  `IRA_EMBEDDING_BASE_URL` 和 `IRA_EMBEDDING_MODEL`；默认词项模式无需嵌入密钥。
+- Chroma 数据保存在 `IRA_CHROMA_DIR`（默认 `data/chroma`），嵌入使用 OpenAI-compatible `/embeddings`。
 - `IRA_MAX_SALES_UPLOAD_BYTES` 默认限制 CSV 为 5 MiB；PDF/TXT 使用 `IRA_MAX_UPLOAD_BYTES`。
 - 新增销量字段和新表通过启动时的幂等建表及 SQLite 加列兼容处理创建；完整迁移体系仍待完善。
 - 默认使用离线智能体验证完整流程。设置 `IRA_MODEL_PROVIDER=openai_compatible` 后，

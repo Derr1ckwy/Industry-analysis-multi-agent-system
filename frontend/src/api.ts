@@ -6,6 +6,7 @@ import type {
   SalesDataset,
   Source,
   SourceChunk,
+  SourceIndexResult,
   Task,
   TaskCreate,
   TaskEvent,
@@ -35,6 +36,7 @@ const messages: Record<string, string> = {
   invalid_sales_encoding: '销量 CSV 必须使用 UTF-8 编码。',
   report_month_required: '请先选择报告月份。',
   source_operation_not_allowed: '当前任务状态不允许修改资料。',
+  index_rebuild_failed: '语义索引重建失败，请检查嵌入服务配置后重试。',
   unsupported_file_type: '仅支持 PDF 和 UTF-8 TXT 文件。',
   unsupported_media_type: '文件内容类型与扩展名不匹配。',
   file_too_large: '文件超过上传大小限制。',
@@ -168,4 +170,6 @@ export const api = {
     request<Source>(`${taskPath(id)}/sources/${encodeURIComponent(sourceId)}/process`, {
       method: 'POST',
     }),
+  reindexSources: (id: string) =>
+    request<SourceIndexResult>(`${taskPath(id)}/sources/reindex`, { method: 'POST' }),
 }
