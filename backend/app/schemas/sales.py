@@ -66,7 +66,15 @@ class SalesMetricRead(BaseModel):
         return cls.model_validate(metric, from_attributes=True)
 
 
+class SalesCollectionRead(BaseModel):
+    mode: str
+    collected_records: int
+    warnings: list[str]
+    sources: list[str]
+
+
 class SalesDatasetRead(BaseModel):
     batch: SalesDataBatchRead | None
     records: list[SalesRecordRead]
     metrics: list[SalesMetricRead]
+    collection: SalesCollectionRead | None = None

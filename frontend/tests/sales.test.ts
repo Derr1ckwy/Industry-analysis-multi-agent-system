@@ -73,6 +73,41 @@ function mountPanel(data: SalesDataset = dataset) {
 }
 
 describe('sales data dashboard', () => {
+  it('collects public sales data and shows collection provenance', async () => {
+    const collect = vi.spyOn(api, 'collectSalesData').mockResolvedValue({
+      ...dataset,
+      collection: {
+        mode: 'caam_crawl',
+        collected_records: 4,
+        warnings: [],
+        sources: ['https://www.caam.org.cn/2025-03'],
+      },
+    })
+    const wrapper = mountPanel({ batch: null, records: [], metrics: [] })
+    const button = wrapper
+      .findAll('button')
+      .find((item) => item.text().includes('自动获取公开销量'))
+
+    expect(button).toBeDefined()
+    await button!.trigger('click')
+    await flushPromises()
+
+    expect(collect).toHaveBeenCalledWith('task-1')
+    expect(wrapper.get('[role="status"]').text()).toContain('自动导入并完成指标计算')
+    await wrapper.setProps({
+      dataset: {
+        ...dataset,
+        collection: {
+          mode: 'caam_crawl',
+          collected_records: 4,
+          warnings: [],
+          sources: ['https://www.caam.org.cn/2025-03'],
+        },
+      },
+    })
+    expect(wrapper.get('.collection-info').text()).toContain('公开网页自动采集')
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+  })
   it('renders calculated metrics and an accessible trend chart', () => {
     const wrapper = mountPanel()
 

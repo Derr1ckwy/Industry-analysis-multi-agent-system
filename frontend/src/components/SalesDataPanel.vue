@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BarChart3, Download, FileSpreadsheet, Upload } from 'lucide-vue-next'
+import { BarChart3, Download, FileSpreadsheet, Globe2, Upload } from 'lucide-vue-next'
 import { api } from '../api'
 import { canEditSources } from '../lib/presentation'
 import type { SalesDataset, SalesMetric, TaskStatus } from '../types'
@@ -14,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: []; busy: [value: boolean] }>()
 const busy = ref(false)
 const error = ref('')
+const notice = ref('')
 const mutable = computed(() => canEditSources(props.status))
 const batch = computed(() => props.dataset.batch)
 const metrics = computed(() => props.dataset.metrics)
@@ -53,6 +54,7 @@ async function upload(event: Event) {
   const file = input.files?.[0]
   if (!file) return
   error.value = ''
+  notice.value = ''
   if (!file.name.toLowerCase().endsWith('.csv')) {
     error.value = '请选择 UTF-8 CSV 销量数据文件。'
     input.value = ''
@@ -71,6 +73,24 @@ async function upload(event: Event) {
   } finally {
     busy.value = false
     input.value = ''
+    emit('changed')
+  }
+}
+async function collectPublicSales() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const result = await api.collectSalesData(props.taskId)
+    const warnings = result.collection?.warnings.length || 0
+    notice.value = warnings
+      ? `已导入公开销量数据，${warnings} 个月份未获取，缺失原因已保留。`
+      : '公开销量数据已自动导入并完成指标计算。'
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : '公开销量数据获取失败，请重试。'
+  } finally {
+    busy.value = false
     emit('changed')
   }
 }
@@ -112,8 +132,35 @@ function downloadTemplate() {
       <button class="button subtle compact template-button" type="button" @click="downloadTemplate">
         <Download :size="14" />下载 CSV 模板
       </button>
+      <button
+        class="button primary compact template-button"
+        type="button"
+        :disabled="busy"
+        @click="collectPublicSales"
+      >
+        <Globe2 :size="14" />自动获取公开销量
+      </button>
     </div>
     <div v-if="error" class="alert error" role="alert">{{ error }}</div>
+    <div v-if="notice" class="alert success" role="status">{{ notice }}</div>
+    <div v-if="dataset.collection" class="collection-info">
+      <strong>{{
+        dataset.collection.mode === 'caam_crawl' ? '公开网页自动采集' : '公开数据集导入'
+      }}</strong>
+      <span>本次写入 {{ dataset.collection.collected_records }} 条记录</span>
+      <p v-if="dataset.collection.warnings.length" class="quality-warning">
+        部分月份未能自动获取，已在对应指标中保留不可计算原因，请使用手动 CSV 补齐。
+      </p>
+      <details>
+        <summary>查看采集来源与异常</summary>
+        <ul>
+          <li v-for="source in dataset.collection.sources" :key="source">
+            <a :href="source" target="_blank" rel="noopener noreferrer">{{ source }}</a>
+          </li>
+          <li v-for="warning in dataset.collection.warnings" :key="warning">{{ warning }}</li>
+        </ul>
+      </details>
+    </div>
     <div v-if="!batch" class="empty-state sales-empty">
       <FileSpreadsheet :size="28" />
       <h3>先导入销量数据</h3>
@@ -267,6 +314,28 @@ function downloadTemplate() {
   margin: 18px 0 12px;
   color: var(--muted);
   font-size: 12px;
+}
+.collection-info {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid #dce8df;
+  border-radius: 6px;
+  background: #f4f8f4;
+  font-size: 12px;
+}
+.collection-info > strong {
+  margin-right: 12px;
+  color: #315f49;
+}
+.collection-info details {
+  margin-top: 8px;
+}
+.collection-info li {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.collection-info a {
+  color: #216a4a;
 }
 .metric-grid {
   display: grid;

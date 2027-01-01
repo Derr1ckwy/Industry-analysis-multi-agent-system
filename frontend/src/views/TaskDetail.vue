@@ -348,7 +348,7 @@ function retry() {
       </p>
     </section>
     <SalesDataPanel
-      :key="`${id}:${salesData.batch?.id || 'empty'}`"
+      :key="id"
       :task-id="id"
       :status="task.status"
       :report-month="task.report_month"

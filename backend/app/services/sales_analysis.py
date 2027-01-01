@@ -68,6 +68,7 @@ class SalesAnalysisService:
         filename: str,
         content_type: str | None,
         stream,
+        collection: dict | None = None,
     ) -> tuple[SalesDataBatch, list[SalesRecord], list[SalesMetric]]:
         task = TaskService(self.session).get_task(task_id)
         if task.status not in {TaskStatus.CREATED.value, TaskStatus.FAILED.value}:
@@ -117,6 +118,14 @@ class SalesAnalysisService:
             status="rejected" if errors else "ready",
             row_count=row_count,
             validation_errors=errors,
+            collection_metadata=(
+                {
+                    **collection,
+                    "collected_records": 0 if errors else len(rows),
+                }
+                if collection is not None
+                else {}
+            ),
         )
         path = self.settings.storage_dir / batch.file_path
         try:

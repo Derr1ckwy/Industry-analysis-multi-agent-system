@@ -206,10 +206,17 @@ export interface SalesMetric {
   status: 'calculated' | 'unavailable'
   reason: string
 }
+export interface SalesCollection {
+  mode: 'public_dataset' | 'caam_crawl'
+  collected_records: number
+  warnings: string[]
+  sources: string[]
+}
 export interface SalesDataset {
   batch: SalesDataBatch | null
   records: SalesRecord[]
   metrics: SalesMetric[]
+  collection?: SalesCollection
 }
 export interface Review {
   expected_report_id: string

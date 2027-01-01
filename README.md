@@ -12,6 +12,7 @@
 
 - 月度任务：固定报告月份、统计对象、统计口径、研究说明和最大修订次数。
 - CSV 数据批次：中英文表头、UTF-8、大小限制、原始文件快照、SHA-256、版本及逐行校验日志。
+- 公开数据自动采集：支持公开 CSV 数据集地址和中汽协/政府转载按月检索，来源与异常随批次持久化。
 - 数据校验：重复、缺失、负值、非法月份、跨对象、跨口径、报告月之后数据及单位统一。
 - 确定性指标：当月销量、同比、环比、年内累计；缺基期、零基数和累计缺月返回明确原因。
 - 解释性资料：PDF/TXT 上传、指定公开网页、安全重定向、文本分块和哈希去重。
@@ -72,8 +73,9 @@ Vite 默认代理到后端 8000 端口，可通过 `VITE_BACKEND_TARGET` 调整�
 ## 使用流程
 
 1. 新建月度销量分析，选择报告月份并确认统计对象和口径。
-2. 下载 CSV 模板，导入同一对象和口径的当前及历史销量。
-3. 查看校验结果、指标和趋势；校验未通过时按行修正并形成新数据批次。
+2. 点击“自动获取公开销量”，按月检索中汽协及政府转载；也可在 `IRA_PUBLIC_SALES_DATASET_URL`
+   配置公开 CSV 数据集，或下载模板手动导入。
+3. 查看采集来源、异常、校验结果、指标和趋势；校验未通过时按行修正并形成新数据批次。
 4. 按需添加 PDF/TXT 或指定网页作为解释性资料。
 5. 点击“生成月报”，等待自动检查完成后核对指标、正文和文本证据。
 6. 通过、编辑后通过或填写意见驳回；审核对象绑定具体报告版本。
@@ -97,7 +99,8 @@ month,object,caliber,sales,unit,source_url,published_at
 | GET | `/api/tasks` | 分页和按状态筛选任务 |
 | GET | `/api/tasks/{task_id}` | 查询任务详情 |
 | POST | `/api/tasks/{task_id}/sales-data` | 导入 CSV 数据批次 |
-| GET | `/api/tasks/{task_id}/sales-data` | 查询当前批次、销量记录、校验错误与指标 |
+| POST | `/api/tasks/{task_id}/sales-data/collect` | 自动采集公开销量并保存来源与异常 |
+| GET | `/api/tasks/{task_id}/sales-data` | 查询当前批次、销量记录、校验错误、采集信息与指标 |
 | POST | `/api/tasks/{task_id}/start` | 校验数据就绪后启动，返回 202 |
 | POST | `/api/tasks/{task_id}/retry` | 从持久化请求/检查点恢复失败任务，返回 202 |
 | POST | `/api/tasks/{task_id}/cancel` | 取消非终态任务 |
@@ -141,6 +144,10 @@ npm run test:e2e
   `IRA_EMBEDDING_BASE_URL` 和 `IRA_EMBEDDING_MODEL`；默认词项模式无需嵌入密钥。
 - Chroma 数据保存在 `IRA_CHROMA_DIR`（默认 `data/chroma`），嵌入使用 OpenAI-compatible `/embeddings`。
 - `IRA_MAX_SALES_UPLOAD_BYTES` 默认限制 CSV 为 5 MiB；PDF/TXT 使用 `IRA_MAX_UPLOAD_BYTES`。
+- `IRA_PUBLIC_SALES_DATASET_URL` 可指定公开 CSV；留空时按月检索中汽协页面。
+  `IRA_PUBLIC_SALES_ALLOWED_DOMAINS` 控制采集域名白名单，`IRA_PUBLIC_SALES_DELAY_SECONDS` 控制请求间隔。
+- 当前自动解析支持部分“销量达到/销售”及“产销分别完成”文本格式；不匹配或缺月份时明确提示，
+  真实公开网站的连通性与版式变化需单独验收。
 - 新增销量字段和新表通过启动时的幂等建表及 SQLite 加列兼容处理创建；完整迁移体系仍待完善。
 - 默认使用离线智能体验证完整流程。设置 `IRA_MODEL_PROVIDER=openai_compatible` 后，
   必须配置 `IRA_MODEL_API_KEY`、`IRA_MODEL_BASE_URL` 和 `IRA_MODEL_NAME`。

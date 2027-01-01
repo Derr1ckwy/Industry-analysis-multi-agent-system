@@ -54,6 +54,9 @@ class Database:
                 "statistical_caliber": "VARCHAR(100) NOT NULL DEFAULT '批发销量（含出口）'",
             },
             "report_versions": {"sales_batch_id": "VARCHAR(36)"},
+            "sales_data_batches": {
+                "collection_metadata": "JSON NOT NULL DEFAULT '{}'",
+            },
             "report_evidence_snapshots": {
                 "sales_metrics": "JSON NOT NULL DEFAULT '[]'",
                 "sales_trend": "JSON NOT NULL DEFAULT '[]'",

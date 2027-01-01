@@ -231,7 +231,7 @@ def test_sales_data_is_isolated_by_task(client: TestClient) -> None:
     second_data = client.get(f"/api/tasks/{second['id']}/sales-data").json()
 
     assert first_data["batch"]["task_id"] == first["id"]
-    assert second_data == {"batch": None, "records": [], "metrics": []}
+    assert second_data == {"records": [], "metrics": []}
 
 
 def test_legacy_sqlite_schema_is_upgraded_without_losing_data(tmp_path) -> None:

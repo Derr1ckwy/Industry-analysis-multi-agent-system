@@ -31,3 +31,7 @@ def get_web_fetcher(request: Request) -> SafeWebFetcher:
 
 def get_workflow_runner(request: Request):
     return request.app.state.workflow_runner
+
+
+def get_sales_collector(request: Request):
+    return request.app.state.sales_collector

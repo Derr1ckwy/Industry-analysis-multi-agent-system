@@ -53,6 +53,18 @@ async function createTask(page: Page, topic: string, withSales = true) {
   if (withSales) await importSales(page)
 }
 
+test('public sales collection imports data and displays provenance', async ({ page }) => {
+  await createTask(page, '公开数据源自动导入验收', false)
+  await page.getByRole('button', { name: '自动获取公开销量', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('自动导入并完成指标计算')
+  await expect(page.locator('.collection-info')).toContainText('公开网页自动采集')
+  await expect(page.locator('.collection-info')).toContainText('本次写入 6 条记录')
+  await expect(page.locator('.metric-grid')).toContainText('120,000辆')
+  await expect(page.locator('.metric-grid')).toContainText('50%')
+  await expect(page.locator('.metric-grid')).toContainText('20%')
+  await expect(page.locator('.metric-grid')).toContainText('290,000辆')
+})
+
 test('lexical retrieval mode explains that vector reindexing is unnecessary', async ({ page }) => {
   await createTask(page, '词项索引提示验收')
   await page.getByRole('button', { name: '重建语义索引', exact: true }).click()

@@ -12,6 +12,8 @@ ALLOWED_WEB_CONTENT_TYPES = {
     "text/html",
     "text/plain",
     "application/xhtml+xml",
+    "text/csv",
+    "application/csv",
 }
 REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 

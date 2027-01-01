@@ -16,6 +16,7 @@ from app.graph.checkpoint import create_workflow_checkpointer
 from app.graph.sales_agents import SalesEvidenceAgentSuite, SalesModelBackedAgentSuite
 from app.services.evidence_retrieval import create_evidence_retriever
 from app.services.model_client import create_model_client
+from app.services.public_sales import PublicSalesCollector
 from app.services.url_safety import URLSafetyValidator
 from app.services.web_ingestion import SafeWebFetcher
 from app.services.workflow_runner import WorkflowRunner
@@ -24,6 +25,7 @@ from app.services.workflow_runner import WorkflowRunner
 def create_app(
     settings: Settings | None = None,
     agent_suite: ResearchAgentSuite | None = None,
+    sales_collector=None,
 ) -> FastAPI:
     app_settings = settings or get_settings()
     database = Database(app_settings.database_url)
@@ -40,15 +42,11 @@ def create_app(
             retriever = create_evidence_retriever(app_settings, database.session_factory)
             model_client = create_model_client(app_settings)
             configured_agents = (
-                SalesModelBackedAgentSuite(
-                    retriever, database.session_factory, model_client
-                )
+                SalesModelBackedAgentSuite(retriever, database.session_factory, model_client)
                 if model_client is not None
                 else SalesEvidenceAgentSuite(retriever, database.session_factory)
             )
-        runner = WorkflowRunner(
-            database, configured_agents, checkpointer, app_settings
-        )
+        runner = WorkflowRunner(database, configured_agents, checkpointer, app_settings)
         application.state.workflow_runner = runner
         application.state.workflow_graph = runner.graph
         try:
@@ -69,8 +67,12 @@ def create_app(
     application.state.settings = app_settings
     application.state.database = database
     application.state.url_validator = URLSafetyValidator()
-    application.state.web_fetcher = SafeWebFetcher(
-        app_settings, application.state.url_validator
+    application.state.web_fetcher = SafeWebFetcher(app_settings, application.state.url_validator)
+    application.state.sales_collector = sales_collector or PublicSalesCollector(
+        app_settings,
+        database.session_factory,
+        application.state.url_validator,
+        application.state.web_fetcher,
     )
 
     application.add_middleware(

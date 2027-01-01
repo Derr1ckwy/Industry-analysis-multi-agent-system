@@ -35,6 +35,7 @@ const messages: Record<string, string> = {
   empty_sales_file: '销量 CSV 不能为空。',
   invalid_sales_encoding: '销量 CSV 必须使用 UTF-8 编码。',
   report_month_required: '请先选择报告月份。',
+  auto_sales_collection_failed: '公开销量数据获取失败，请稍后重试或改用手动 CSV 导入。',
   source_operation_not_allowed: '当前任务状态不允许修改资料。',
   index_rebuild_failed: '语义索引重建失败，请检查嵌入服务配置后重试。',
   unsupported_file_type: '仅支持 PDF 和 UTF-8 TXT 文件。',
@@ -147,6 +148,8 @@ export const api = {
     body.append('file', file)
     return request<SalesDataset>(`${taskPath(id)}/sales-data`, { method: 'POST', body })
   },
+  collectSalesData: (id: string) =>
+    request<SalesDataset>(`${taskPath(id)}/sales-data/collect`, { method: 'POST' }),
   chunks: (id: string, sourceId: string, signal?: AbortSignal) =>
     request<SourceChunk[]>(`${taskPath(id)}/sources/${encodeURIComponent(sourceId)}/chunks`, {
       signal,
