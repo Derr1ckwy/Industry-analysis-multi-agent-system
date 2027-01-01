@@ -7,10 +7,15 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+*.egg-info/
+.mypy_cache/
+coverage.xml
 
 # Frontend
 node_modules/
 dist/
+test-results/
+playwright-report/
 
 # Secrets and local configuration
 .env
@@ -21,6 +26,11 @@ secret_memo.txt
 # Runtime data and generated files
 agent_memory.db
 *.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 outputs/
 data/
 uploads/

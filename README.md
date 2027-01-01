@@ -1,22 +1,145 @@
-# 🚀 Auto-Research-Agent: 基于 LangGraph 的多智能体深度研报生成系统
+# 新能源汽车销量分析报告生成系统
 
-本项目是一个基于 **LangGraph** 构建的企业级多智能体自动化行业研究系统。摒弃了传统的黑盒 Agent 模式，采用**状态机（StateGraph）**精确控制业务流转，并内置 **Human-in-the-loop (人机协作)** 机制，确保最终输出的分析报告兼具 AI 的高效与人类的专业审核。
+本项目面向我国新能源汽车月度销量分析报告编制，使用 FastAPI、Vue 3、SQLite 与 LangGraph，
+将 CSV 数据校验、确定性指标计算、文本证据检索、报告撰写、自动检查、人工审核和成果导出连接为
+可追踪、可恢复、可复查的 Web 流程。
 
-## ✨ 核心亮点
+当前独立开发目录：`D:\毕设\新能源汽车销量分析报告生成系统`。
+课题依据为相邻目录 `D:\毕设\论文资料\新能源汽车销量分析报告生成系统设计与实现` 中的任务书、
+开题报告和外文文献翻译。旧行业研究材料与原型仅作为工程迁移基础。
 
-- **🕸️ LangGraph 细粒度控制**：构建了 `Researcher` -> `Analyst` -> `Human_Review` -> `Publisher` 的有向图工作流，支持审核打回的循环重写（Cyclic Loop）。
-- **🛡️ 降维突破反爬限制**：将底层爬虫工具与 [Jina Reader API](https://jina.ai/reader/) 深度结合，无需维护代理池即可将任意网页直接转化为纯净的 Markdown 数据。
-- **👥 人机协作 (Human-in-the-loop)**：在研报发布的关键节点挂起程序，等待人类主编输入 `Y` 或修改意见，完美契合企业级业务的安全与严谨性要求。
-- **🌐 动态联网检索**：接入 DuckDuckGo Search 引擎，根据 Topic 自动检索前沿资讯并完成多源数据合并。
+## 当前功能
 
-## 🏗️ 架构设计 (Workflow)
+- 月度任务：固定报告月份、统计对象、统计口径、研究说明和最大修订次数。
+- CSV 数据批次：中英文表头、UTF-8、大小限制、原始文件快照、SHA-256、版本及逐行校验日志。
+- 数据校验：重复、缺失、负值、非法月份、跨对象、跨口径、报告月之后数据及单位统一。
+- 确定性指标：当月销量、同比、环比、年内累计；缺基期、零基数和累计缺月返回明确原因。
+- 解释性资料：PDF/TXT 上传、指定公开网页、安全重定向、文本分块、哈希去重和词项检索。
+- 七节点 LangGraph：月报规划、指标与证据检索、撰写、引用检查、自动审查、人工审核和保存。
+- 固定月报：数据口径与来源、当月销量概况、同比环比及变化趋势、解释与局限、参考来源。
+- 数字溯源：`[M:monthly]`、`[M:mom]`、`[M:yoy]`、`[M:ytd]` 关联指标快照，文本使用编号引用。
+- 执行可靠性：后台队列、SSE、取消、有限修订、失败重试、检查点和服务重启恢复。
+- 工作台：数据批次与错误展示、四项指标卡、趋势图、原始记录、运行事件和模型用量。
+- 成果管理：人工编辑、版本冲突保护、版本对比、证据/指标快照、Markdown/DOCX 下载及哈希校验。
 
-```mermaid
-graph TD
-    A[START] --> B[🕵️ Researcher Node: 搜索并抓取网页]
-    B --> C[✍️ Analyst Node: LLM 生成分析初稿]
-    C --> D{🙋 Human Review Node: 人工审核}
-    D -- 审核不通过 (打回) --> C
-    D -- 审核通过 (APPROVED) --> E[📝 Publisher Node: 英文翻译与精美排版]
-    E --> F[END: 输出 Markdown 报告]
+系统不包含销量预测或投资建议。测试 CSV 和文本均为合成样本，不作为真实权威统计；
+真实公开数据、真实模型质量和 Chroma 语义检索仍需单独联调与评价。
+
+## 目录
+
+```text
+backend/app/                FastAPI、业务模型、销量服务与 LangGraph 工作流
+backend/tests/              后端自动化测试
+frontend/                   Vue 3 前端、单元测试和 Playwright 验收
+scripts/e2e_server.py        隔离的浏览器验收后端
+scripts/acceptance_fixtures.py 合成 PDF/网页测试资料
+docs/                       需求、架构、迁移、验收文档与开发日志
+industry_research_agent.py  旧课题原型，仅作迁移参考
+server.py                   旧课题服务入口，仅作迁移参考
+pyproject.toml              Python 依赖与工具配置
 ```
+
+## 本地开发
+
+要求 Python 3.11 或 3.12、Node.js 22.12+（推荐 Node 24 LTS）。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements-dev.txt
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+uvicorn app.main:app --app-dir backend --reload
+```
+
+后台执行器面向单进程本地部署，请保持一个 Uvicorn worker。
+`IRA_WORKFLOW_MAX_WORKERS` 控制进程内工作线程数。
+
+另开终端启动前端：
+
+```powershell
+Set-Location -LiteralPath 'D:\毕设\新能源汽车销量分析报告生成系统\frontend'
+npm ci
+npm run dev
+```
+
+访问工作台 <http://127.0.0.1:5173>，OpenAPI 位于 <http://127.0.0.1:8000/docs>。
+Vite 默认代理到后端 8000 端口，可通过 `VITE_BACKEND_TARGET` 调整。
+
+## 使用流程
+
+1. 新建月度销量分析，选择报告月份并确认统计对象和口径。
+2. 下载 CSV 模板，导入同一对象和口径的当前及历史销量。
+3. 查看校验结果、指标和趋势；校验未通过时按行修正并形成新数据批次。
+4. 按需添加 PDF/TXT 或指定网页作为解释性资料。
+5. 点击“生成月报”，等待自动检查完成后核对指标、正文和文本证据。
+6. 通过、编辑后通过或填写意见驳回；审核对象绑定具体报告版本。
+7. 查阅版本差异并下载指定版本的 Markdown 或 DOCX。
+
+CSV 字段如下，也支持“统计月份、统计对象、统计口径、销量、单位、来源网址、发布时间”中文表头：
+
+```text
+month,object,caliber,sales,unit,source_url,published_at
+```
+
+`month` 使用 `YYYY-MM`；`unit` 仅支持“辆”或“万辆”，入库统一为整数辆。
+每行必须有无凭据的 HTTP/HTTPS 来源网址和发布日期。数据文件中的数值不会由模型重新计算。
+
+## 当前 API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/health` | 应用与数据库健康检查 |
+| POST | `/api/tasks` | 创建月度销量任务 |
+| GET | `/api/tasks` | 分页和按状态筛选任务 |
+| GET | `/api/tasks/{task_id}` | 查询任务详情 |
+| POST | `/api/tasks/{task_id}/sales-data` | 导入 CSV 数据批次 |
+| GET | `/api/tasks/{task_id}/sales-data` | 查询当前批次、销量记录、校验错误与指标 |
+| POST | `/api/tasks/{task_id}/start` | 校验数据就绪后启动，返回 202 |
+| POST | `/api/tasks/{task_id}/retry` | 从持久化请求/检查点恢复失败任务，返回 202 |
+| POST | `/api/tasks/{task_id}/cancel` | 取消非终态任务 |
+| GET | `/api/tasks/{task_id}/workflow` | 查询工作流、指标、趋势和当前草稿 |
+| POST | `/api/tasks/{task_id}/reviews` | 携带 `expected_report_id` 提交人工审核，返回 202 |
+| GET | `/api/tasks/{task_id}/events` | 查询任务事件 |
+| GET | `/api/tasks/{task_id}/events/stream` | SSE 实时事件与断线补取 |
+| GET | `/api/tasks/{task_id}/model-usages` | 查询节点级模型用量 |
+| POST | `/api/tasks/{task_id}/sources/files` | 上传解释性 PDF/TXT |
+| POST | `/api/tasks/{task_id}/sources/urls` | 登记公开网页来源 |
+| GET | `/api/tasks/{task_id}/sources` | 查询资料列表 |
+| POST | `/api/tasks/{task_id}/sources/{source_id}/process` | 抓取并解析网页 |
+| GET | `/api/tasks/{task_id}/sources/{source_id}/chunks` | 查询证据分块 |
+| GET | `/api/tasks/{task_id}/reports` | 查询报告版本及关联数据批次 |
+| GET | `/api/tasks/{task_id}/reports/{report_id}/diff` | 报告版本逐行对比 |
+| POST | `/api/tasks/{task_id}/reports/{report_id}/exports` | 导出指定版本 MD/DOCX |
+| GET | `/api/tasks/{task_id}/reports/{report_id}/exports/{artifact_id}/download` | 校验后下载附件 |
+
+## 测试
+
+```powershell
+python -m pytest -q
+python -m ruff check backend scripts
+Set-Location frontend
+npm test
+npm run build
+npm run format:check
+$env:E2E_BROWSER_CHANNEL = 'msedge'
+npm run test:e2e
+```
+
+浏览器验收自动启动 8002 端口测试后端与 5174 端口测试前端，数据按随机 UUID 隔离在
+`data/e2e`，不会使用日常开发数据库。Playwright 也可使用 Chromium：
+`npx playwright install chromium` 后直接执行 `npm run test:e2e`。
+
+## 配置与限制
+
+- `.env`、数据库、上传文件、导出文件、本地资料与密钥均由 Git 忽略。
+- `IRA_MAX_SALES_UPLOAD_BYTES` 默认限制 CSV 为 5 MiB；PDF/TXT 使用 `IRA_MAX_UPLOAD_BYTES`。
+- 新增销量字段和新表通过启动时的幂等建表及 SQLite 加列兼容处理创建；完整迁移体系仍待完善。
+- 默认使用离线智能体验证完整流程。设置 `IRA_MODEL_PROVIDER=openai_compatible` 后，
+  必须配置 `IRA_MODEL_API_KEY`、`IRA_MODEL_BASE_URL` 和 `IRA_MODEL_NAME`。
+- 引用检查验证指标标识和文本编号映射，不能替代人工判断证据是否真正支持解释。
+- 取消采用节点边界协作停止，已发出的外部请求可能在返回或超时前继续计费。
+- DOCX 内容和结构已自动化验证，逐页视觉排版仍需文档渲染环境。
+
+详细范围见[项目规划](毕业设计项目规划.md)、[需求规格说明](docs/需求规格说明.md)、
+[架构设计](docs/架构设计.md)及[开发日志](docs/开发日志.md)。
