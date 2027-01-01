@@ -48,6 +48,8 @@ class SourceService:
         content_type: str | None,
         stream,
         title: str | None,
+        source_url: str | None = None,
+        published_at: str | None = None,
     ) -> tuple[Source, int]:
         task = self._get_mutable_task(task_id)
         source_id = str(uuid4())
@@ -71,6 +73,7 @@ class SourceService:
             task_id=task_id,
             source_type=SourceType.FILE.value,
             title=(title or Path(document.original_filename).stem).strip()[:500],
+            url=source_url,
             file_path=document.relative_path,
             content_hash=document.content_hash,
             processing_status=SourceStatus.READY.value,
@@ -78,6 +81,8 @@ class SourceService:
                 "original_filename": document.original_filename,
                 "size_bytes": document.size_bytes,
                 "mime_type": document.mime_type,
+                "collection_url": source_url,
+                "published_at": published_at,
             },
         )
         chunks = [
@@ -116,9 +121,7 @@ class SourceService:
         normalized_url = self.url_validator.validate(raw_url)
         duplicate = self.repository.find_by_url(task_id, normalized_url)
         if duplicate is not None:
-            raise DuplicateSourceError(
-                f"The URL already exists as source '{duplicate.id}'"
-            )
+            raise DuplicateSourceError(f"The URL already exists as source '{duplicate.id}'")
 
         source = Source(
             task_id=task_id,
@@ -160,9 +163,7 @@ class SourceService:
         if source is None:
             raise ResourceNotFoundError("source", source_id)
         if source.source_type != SourceType.URL.value or not source.url:
-            raise SourceValidationError(
-                "invalid_source_type", "Only URL sources can be fetched"
-            )
+            raise SourceValidationError("invalid_source_type", "Only URL sources can be fetched")
         if source.processing_status not in {
             SourceStatus.PENDING.value,
             SourceStatus.FAILED.value,

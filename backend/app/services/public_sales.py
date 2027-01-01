@@ -19,9 +19,17 @@ from app.core.errors import DomainError, SourceOperationError
 from app.domain.enums import TaskStatus
 from app.domain.models import ResearchTask
 from app.services.sales_analysis import SalesAnalysisService
+from app.services.source_service import SourceService
 from app.services.task_service import TaskService
 from app.services.url_safety import URLSafetyValidator
 from app.services.web_ingestion import SafeWebFetcher
+
+DEFAULT_SUPPLEMENTAL_SOURCES = (
+    (
+        "中汽协：新能源汽车购置税技术要求解读",
+        "https://www.caam.org.cn/article/2023/12/5236308.html?from=home",
+    ),
+)
 
 SALES_PATTERNS = (
     r"新能源汽车(?:批发)?销量(?:达到|为)?\s*([\d,.]+)万辆",
@@ -160,13 +168,14 @@ class PublicSalesCollector:
     def _collect_dataset(self, task: ResearchTask) -> dict[str, Any]:
         url = self.url_validator.validate(self.settings.public_sales_dataset_url)
         document = self.web_fetcher.fetch(url)
-        return self._import_csv(
+        result = self._import_csv(
             task,
             document.text,
             mode="public_dataset",
             sources=[document.final_url],
             warnings=[],
         )
+        return self._enrich_evidence(task, result)
 
     def _collect_from_caam(self, task: ResearchTask) -> dict[str, Any]:
         if "批发" not in task.statistical_caliber:
@@ -203,13 +212,94 @@ class PublicSalesCollector:
         writer = csv.DictWriter(output, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-        return self._import_csv(
+        result = self._import_csv(
             task,
             output.getvalue(),
             mode="caam_crawl",
             sources=list(dict.fromkeys(sources)),
             warnings=warnings,
         )
+        return self._enrich_evidence(task, result)
+
+    def _enrich_evidence(self, task: ResearchTask, result: dict[str, Any]) -> dict[str, Any]:
+        evidence_sources = []
+        for url in result["collection"]["sources"]:
+            if "caam.org.cn/article/" not in url:
+                continue
+            try:
+                evidence_sources.append(self._ingest_evidence_url(task, url, "official_report"))
+            except (CollectionError, DomainError) as exc:
+                result["collection"]["warnings"].append(f"文本证据 {url}：{exc}")
+        for title, url in self._supplemental_sources():
+            try:
+                evidence_sources.append(self._ingest_evidence_url(task, url, "policy", title))
+            except (CollectionError, DomainError) as exc:
+                result["collection"]["warnings"].append(f"补充资料 {url}：{exc}")
+        result["collection"]["evidence_sources"] = [
+            item for item in evidence_sources if item is not None
+        ]
+        with self.session_factory() as session:
+            SalesAnalysisService(session, self.settings).update_collection_metadata(
+                result["batch"].id, result["collection"]
+            )
+        return result
+
+    def _supplemental_sources(self) -> list[tuple[str, str]]:
+        if not self.settings.public_sales_supplemental_urls:
+            return list(DEFAULT_SUPPLEMENTAL_SOURCES)
+        return [
+            ("补充公开资料", url.strip())
+            for url in self.settings.public_sales_supplemental_urls.split(",")
+            if url.strip()
+        ]
+
+    def _ingest_evidence_url(
+        self, task: ResearchTask, url: str, source_kind: str, title: str | None = None
+    ) -> dict[str, str] | None:
+        document = self.web_fetcher.fetch(url)
+        published_at = _extract_publication_date(document.text)
+        if not published_at:
+            raise CollectionError("补充资料缺少可识别的发布时间")
+        if published_at[:7] > task.report_month:
+            return None
+        ocr_text = ""
+        if (
+            source_kind == "official_report"
+            and document.html
+            and 'class="article-body"' in document.html
+        ):
+            ocr_text = self._ocr_article_images(document)
+        article_text = document.text
+        if "分享 点赞" in article_text:
+            article_text = article_text.split("分享 点赞", 1)[0]
+        if "合作协会" in article_text:
+            article_text = article_text.split("合作协会", 1)[0]
+        title_text = (document.title or "").partition(" - ")[0]
+        if title_text and title_text in article_text[1:]:
+            article_text = article_text[article_text.rfind(title_text):]
+        article_text = article_text.strip()
+        content = (
+            f"{document.title or title or '公开资料'}\n"
+            f"发布时间：{published_at}\n{article_text}\n{ocr_text}"
+        )
+        with self.session_factory() as session:
+            source, _ = SourceService(
+                session, self.settings, self.url_validator, self.web_fetcher
+            ).add_file(
+                task_id=task.id,
+                filename=f"{uuid4()}.txt",
+                content_type="text/plain",
+                stream=io.BytesIO(content.encode("utf-8")),
+                title=document.title or title or "公开资料",
+                source_url=document.final_url,
+                published_at=published_at,
+            )
+        return {
+            "title": document.title or title or "公开资料",
+            "url": document.final_url,
+            "source_id": source.id,
+            "type": source_kind,
+        }
 
     def _collect_month(self, task: ResearchTask, year: int, month: int) -> dict[str, str]:
         query = f"site:caam.org.cn {year}年{month}月 新能源汽车 销量"

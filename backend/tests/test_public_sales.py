@@ -1,5 +1,6 @@
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,7 +8,8 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.core.errors import DomainError
 from app.db.database import Database
-from app.domain.models import ResearchTask
+from app.domain.models import ResearchTask, Source
+from app.repositories.source_repository import SourceRepository
 from app.services.public_sales import (
     CaamSiteSearchClient,
     PublicSalesCollector,
@@ -45,7 +47,18 @@ class FakeWebFetcher:
 
     def fetch(self, url: str) -> FetchedWebDocument:
         self.urls.append(url)
-        key = url.rsplit("/", 1)[-1]
+        key = urlsplit(url).path.rsplit("/", 1)[-1]
+        if key == "5236308.html":
+            text = "发布时间：2023-12-12 来源：工信部装备工业一司。减免车辆购置税政策解读。"
+            return FetchedWebDocument(
+                url,
+                "新能源汽车购置税技术要求解读",
+                text,
+                "text/html",
+                len(text),
+                0,
+                '<div class="article-body"><p>政策原文</p></div>',
+            )
         if key == "sales.csv":
             text = (
                 "month,object,caliber,sales,unit,source_url,published_at\n"
@@ -119,6 +132,14 @@ def test_caam_collection_generates_sales_batch_and_metrics(tmp_path: Path) -> No
             "https://www.caam.org.cn/2025-02",
             "https://www.caam.org.cn/2025-03",
             "https://www.caam.org.cn/2024-03",
+        ],
+        "evidence_sources": [
+            {
+                "title": "新能源汽车购置税技术要求解读",
+                "url": "https://www.caam.org.cn/article/2023/12/5236308.html?from=home",
+                "source_id": result["collection"]["evidence_sources"][0]["source_id"],
+                "type": "policy",
+            }
         ],
     }
     metrics = {metric.metric_type: metric for metric in result["metrics"]}
@@ -329,4 +350,65 @@ def test_image_article_uses_local_ocr_and_preserves_source(tmp_path: Path) -> No
     assert result["source_url"] == document.final_url
     assert result["published_at"] == "2026-04-08"
     assert requested_urls == ["https://www.caam.org.cn/2026/07/report.png"]
+    database.dispose()
+
+
+def test_policy_source_is_chunked_with_url_and_future_source_is_excluded(tmp_path: Path) -> None:
+    settings_ = settings(tmp_path)
+    database = Database(settings_.database_url)
+    database.create_schema()
+    add_task(database)
+    document = FetchedWebDocument(
+        final_url="https://www.caam.org.cn/article/2023/12/5236308.html",
+        title="新能源汽车购置税技术要求解读 - 中国汽车工业协会",
+        text=(
+            "新能源汽车购置税技术要求解读 导航 新能源汽车购置税技术要求解读 "
+            "发布时间：2023-12-12 来源：工信部装备工业一司。减免车辆购置税政策解读。"
+            " 分享 点赞 合作协会"
+        ),
+        content_type="text/html",
+        size_bytes=100,
+        redirect_count=0,
+        html='<div class="article-body"><p>政策原文</p></div>',
+    )
+
+    class PolicyFetcher:
+        def fetch(self, _url):
+            return document
+
+    collector = PublicSalesCollector(
+        settings_,
+        database.session_factory,
+        URLSafetyValidator(),
+        PolicyFetcher(),
+        FakeSearchClient(),
+    )
+    with database.session() as session:
+        task = session.get(ResearchTask, "task-1")
+    result = collector._ingest_evidence_url(
+        task,
+        "https://www.caam.org.cn/article/2023/12/5236308.html",
+        "policy",
+    )
+
+    assert result is not None
+    assert result["type"] == "policy"
+    with database.session() as session:
+        source = session.get(Source, result["source_id"])
+        assert source.url == document.final_url
+        chunks = SourceRepository(session).list_chunks(source.id)
+        assert "购置税" in chunks[0].content
+        assert source.source_metadata["published_at"] == "2023-12-12"
+        assert "合作协会" not in chunks[0].content
+        assert "首页 当前页面" not in chunks[0].content
+
+    document = document.__class__(**{**document.__dict__, "text": "发布时间：2026-09-04"})
+    assert (
+        collector._ingest_evidence_url(
+            task,
+            "https://www.caam.org.cn/article/2026/09/5237303.html",
+            "policy",
+        )
+        is None
+    )
     database.dispose()

@@ -71,6 +71,7 @@ class SalesCollectionRead(BaseModel):
     collected_records: int
     warnings: list[str]
     sources: list[str]
+    evidence_sources: list[dict[str, str]] = []
 
 
 class SalesDatasetRead(BaseModel):

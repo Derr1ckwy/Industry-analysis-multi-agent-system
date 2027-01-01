@@ -11,7 +11,12 @@ from uuid import uuid4
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.errors import DomainError, SourceOperationError, SourceValidationError
+from app.core.errors import (
+    DomainError,
+    ResourceNotFoundError,
+    SourceOperationError,
+    SourceValidationError,
+)
 from app.domain.enums import TaskStatus
 from app.domain.models import ResearchTask, SalesDataBatch, SalesMetric, SalesRecord
 from app.repositories.sales_repository import SalesRepository
@@ -161,6 +166,13 @@ class SalesAnalysisService:
             path.unlink(missing_ok=True)
             raise
         return batch, records, metrics
+
+    def update_collection_metadata(self, batch_id: str, collection: dict) -> None:
+        batch = self.session.get(SalesDataBatch, batch_id)
+        if batch is None:
+            raise ResourceNotFoundError("sales_data_batch", batch_id)
+        batch.collection_metadata = dict(collection)
+        self.session.commit()
 
     def get_dataset(
         self, task_id: str

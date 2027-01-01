@@ -81,6 +81,14 @@ describe('sales data dashboard', () => {
         collected_records: 4,
         warnings: [],
         sources: ['https://www.caam.org.cn/2025-03'],
+        evidence_sources: [
+          {
+            title: '中汽协：新能源汽车购置税技术要求解读',
+            url: 'https://www.caam.org.cn/article/2023/12/5236308.html',
+            source_id: 'source-1',
+            type: 'policy',
+          },
+        ],
       },
     })
     const wrapper = mountPanel({ batch: null, records: [], metrics: [] })
@@ -102,10 +110,19 @@ describe('sales data dashboard', () => {
           collected_records: 4,
           warnings: [],
           sources: ['https://www.caam.org.cn/2025-03'],
+          evidence_sources: [
+            {
+              title: '中汽协：新能源汽车购置税技术要求解读',
+              url: 'https://www.caam.org.cn/article/2023/12/5236308.html',
+              source_id: 'source-1',
+              type: 'policy',
+            },
+          ],
         },
       },
     })
     expect(wrapper.get('.collection-info').text()).toContain('公开网页自动采集')
+    expect(wrapper.get('.collection-info').text()).toContain('购置税技术要求解读')
     expect(wrapper.emitted('changed')).toHaveLength(1)
   })
   it('renders calculated metrics and an accessible trend chart', () => {

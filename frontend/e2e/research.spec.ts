@@ -277,7 +277,7 @@ test('compares revisions and historical baselines safely on desktop and mobile',
   const editor = page.getByLabel('报告正文（Markdown）')
   await editor.fill(
     (await editor.inputValue()).replace(
-      '当前未登记解释性文本证据，本月报仅陈述已计算指标，不归因于政策、企业或市场事件。',
+      '当前未登记符合本报告月份的公开政策资料，本报告不作政策归因。',
       '本节资料仍待补齐，结论需进一步验证。',
     ) + '\n\n## 人工差异验收\n新增的人工复核结论。\n<script>window.__diffXss=true</script>',
   )
@@ -295,7 +295,9 @@ test('compares revisions and historical baselines safely on desktop and mobile',
   await page.getByRole('button', { name: '版本对比', exact: true }).click()
   await expect(page.locator('.comparison-summary')).toContainText('V2 → V3')
   await expect(page.locator('.verification-panel')).toContainText('对应当前研究，不随对比版本切换')
-  await expect(page.locator('.diff-table tr.removed')).toContainText('当前未登记解释性文本证据')
+  await expect(page.locator('.diff-table tr.removed')).toContainText(
+    '当前未登记符合本报告月份的公开政策资料',
+  )
   await expect(page.locator('.diff-table tr.added')).toContainText([
     '## 人工差异验收',
     '新增的人工复核结论。',

@@ -160,6 +160,14 @@ function downloadTemplate() {
           <li v-for="warning in dataset.collection.warnings" :key="warning">{{ warning }}</li>
         </ul>
       </details>
+      <details v-if="dataset.collection.evidence_sources?.length">
+        <summary>查看 {{ dataset.collection.evidence_sources.length }} 项补充公开证据</summary>
+        <ul>
+          <li v-for="item in dataset.collection.evidence_sources" :key="item.source_id">
+            <a :href="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+          </li>
+        </ul>
+      </details>
     </div>
     <div v-if="!batch" class="empty-state sales-empty">
       <FileSpreadsheet :size="28" />

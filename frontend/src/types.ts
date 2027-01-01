@@ -211,6 +211,12 @@ export interface SalesCollection {
   collected_records: number
   warnings: string[]
   sources: string[]
+  evidence_sources?: {
+    title: string
+    url: string
+    source_id: string
+    type: string
+  }[]
 }
 export interface SalesDataset {
   batch: SalesDataBatch | null

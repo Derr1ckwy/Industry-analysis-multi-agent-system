@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     """Runtime settings loaded from environment variables and `.env`."""
 
     app_name: str = "NEV Sales Report API"
-    app_version: str = "0.6.1"
+    app_version: str = "0.6.2"
     environment: str = "development"
     debug: bool = False
     api_prefix: str = "/api"
@@ -25,11 +25,12 @@ class Settings(BaseSettings):
     web_request_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     max_web_redirects: int = Field(default=5, ge=0, le=10)
     public_sales_dataset_url: str = ""
+    public_sales_supplemental_urls: str = ""
     public_sales_allowed_domains: str = "caam.org.cn,gov.cn,miit.gov.cn"
     public_sales_max_candidates: int = Field(default=5, ge=1, le=10)
     public_sales_max_index_pages: int = Field(default=12, ge=1, le=100)
     public_sales_delay_seconds: float = Field(default=0.5, ge=0, le=10)
-    web_user_agent: str = "NEVSalesReportSystem/0.6.1"
+    web_user_agent: str = "NEVSalesReportSystem/0.6.2"
     retrieval_backend: Literal["lexical", "chroma"] = "lexical"
     embedding_provider: Literal["openai_compatible"] = "openai_compatible"
     embedding_api_key: SecretStr | None = None

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.db.database import Database
 from app.domain.models import ReportEvidenceSnapshot, ReportVersion
+from app.graph.sales_agents import matching_evidence
 
 ENGLISH_HEADER = "month,object,caliber,sales,unit,source_url,published_at"
 CHINESE_HEADER = "统计月份,统计对象,统计口径,销量,单位,来源网址,发布时间"
@@ -120,8 +121,7 @@ def test_sales_import_requires_report_month_and_detects_duplicate_batch(client: 
     response = import_sales(client, task["id"], content)
     assert response.json()["batch"]["status"] == "rejected"
     assert any(
-        "报告月份" in error["message"]
-        for error in response.json()["batch"]["validation_errors"]
+        "报告月份" in error["message"] for error in response.json()["batch"]["validation_errors"]
     )
 
     valid = import_sales(client, task["id"])
@@ -190,6 +190,8 @@ def test_sales_workflow_generates_fixed_report_with_metric_and_text_evidence(
         "数据口径与来源",
         "当月销量概况",
         "同比环比及变化趋势",
+        "国内销量与出口",
+        "政策与产业环境",
         "解释与局限",
         "参考来源",
     ]
@@ -197,10 +199,10 @@ def test_sales_workflow_generates_fixed_report_with_metric_and_text_evidence(
     assert len(workflow["sales_metrics"]) == 4
     assert len(workflow["sales_trend"]) == 6
     draft = workflow["draft_markdown"]
-    assert "120,000辆 [M:monthly]" in draft
-    assert "50% [M:mom]" in draft
-    assert "20% [M:yoy]" in draft
-    assert "290,000辆 [M:ytd]" in draft
+    assert "| 当月销量 [M:monthly] | 120,000辆 |" in draft
+    assert "| 环比 [M:mom] | 50% |" in draft
+    assert "| 同比 [M:yoy] | 20% |" in draft
+    assert "| 年内累计 [M:ytd] | 290,000辆 |" in draft
     assert "[1]" in draft
     assert workflow["citation_review"]["passed"] is True
     assert workflow["citation_review"]["metric_citation_coverage"] == 1.0
@@ -262,9 +264,7 @@ def test_legacy_sqlite_schema_is_upgraded_without_losing_data(tmp_path) -> None:
         task = connection.execute(
             "SELECT topic FROM research_tasks WHERE id = 'legacy-task'"
         ).fetchone()
-        task_columns = {
-            row[1] for row in connection.execute("PRAGMA table_info(research_tasks)")
-        }
+        task_columns = {row[1] for row in connection.execute("PRAGMA table_info(research_tasks)")}
         report_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(report_versions)")
         }
@@ -276,3 +276,25 @@ def test_legacy_sqlite_schema_is_upgraded_without_losing_data(tmp_path) -> None:
     assert "sales_batch_id" in report_columns
     assert {"sales_metrics", "sales_trend"} <= snapshot_columns
     database.dispose()
+
+
+def test_matching_evidence_deduplicates_sources() -> None:
+    items = [
+        {
+            "source_id": "source-1",
+            "source_title": "月报",
+            "quote": "国内销量和出口数据",
+            "citation_id": 1,
+        },
+        {
+            "source_id": "source-1",
+            "source_title": "月报",
+            "quote": "出口继续增长",
+            "citation_id": 2,
+        },
+        {"source_id": "source-2", "source_title": "政策", "quote": "购置税政策", "citation_id": 3},
+    ]
+
+    result = matching_evidence(items, ("出口", "购置税"))
+
+    assert [item["source_id"] for item in result] == ["source-1", "source-2"]
