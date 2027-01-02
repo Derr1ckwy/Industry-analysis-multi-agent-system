@@ -286,7 +286,10 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
                 max_tokens=self.section_max_tokens,
             )
             result = self.model_client.generate(request)
-            sections.append(normalize_section_content(result.content, title))
+            section = normalize_section_content(result.content, title)
+            if title == "同比环比及变化趋势":
+                section = f"{section}\n\n{metric_snapshot_table(state)}"
+            sections.append(section)
             usages.append(result.usage_payload(node=f"analyst.section_{index:02d}"))
 
         sections.append(reference_section(state))
@@ -314,7 +317,10 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
         )
         edited = self.model_client.generate(editor_request)
         usages.append(edited.usage_payload(node="editor"))
-        return {"content": normalize_full_report(edited.content), "usages": usages}
+        return {
+            "content": ensure_metric_snapshot(normalize_full_report(edited.content), state),
+            "usages": usages,
+        }
 
     def write_single_pass(self, state: ResearchState) -> dict[str, Any] | str:
         if not state.get("sales_metrics"):
@@ -497,7 +503,7 @@ def strip_markdown_fence(content: str) -> str:
 
 
 def normalize_section_content(content: str, title: str) -> str:
-    text = strip_markdown_fence(content)
+    text = clean_model_text(content)
     heading = f"## {title}"
     if not text.startswith(heading):
         if text.startswith("## "):
@@ -523,8 +529,52 @@ def reference_section(state: ResearchState) -> str:
     return "\n".join(lines)
 
 
+def metric_snapshot_table(state: ResearchState) -> str:
+    labels = {"monthly": "当月销量", "mom": "环比", "yoy": "同比", "ytd": "年内累计"}
+    lines = [
+        "### 程序指标核验表",
+        "",
+        "| 指标 | 程序计算结果 | 比较基期或不可计算原因 |",
+        "|---|---:|---|",
+    ]
+    by_type = {item["metric_type"]: item for item in state.get("sales_metrics", [])}
+    for metric_type, label in labels.items():
+        metric = by_type.get(metric_type)
+        if metric is None:
+            continue
+        if metric["status"] == "calculated" and metric.get("base_value") is not None:
+            base = f"{metric['base_period']}：{format_number(metric['base_value'])} 辆"
+        else:
+            base = metric.get("reason") or metric.get("base_period") or "—"
+        lines.append(f"| {label} [M:{metric_type}] | {format_metric_value(metric)} | {base} |")
+    return "\n".join(lines)
+
+
+def ensure_metric_snapshot(markdown: str, state: ResearchState) -> str:
+    required = {item["metric_type"] for item in state.get("sales_metrics", [])}
+    cited = set(re.findall(r"\[M:([a-z_]+)]", markdown))
+    if required <= cited:
+        return markdown
+    snapshot = metric_snapshot_table(state)
+    next_section = "\n## 国内销量与出口"
+    if next_section in markdown:
+        return markdown.replace(next_section, f"\n\n{snapshot}{next_section}", 1)
+    return f"{markdown}\n\n{snapshot}"
+
+
+def clean_model_text(content: str) -> str:
+    text = re.sub(r"\[数字\d*\]", "", strip_markdown_fence(content))
+    heading, separator, references = text.partition("\n## 参考来源")
+    if separator:
+        references = re.split(r"\n(?:结构化指标|程序派生统计|修订意见)：", references, maxsplit=1)[
+            0
+        ]
+        text = f"{heading}{separator}{references}"
+    return text.rstrip()
+
+
 def normalize_full_report(content: str) -> str:
-    text = strip_markdown_fence(content)
+    text = clean_model_text(content)
     required = ["核心摘要", *(title for title, _ in SALES_OUTLINE)]
     headings = re.findall(r"^##\s+(.+?)\s*$", text, flags=re.MULTILINE)
     if (

@@ -185,6 +185,8 @@ npm run test:e2e
 - 默认使用离线智能体验证完整流程。DeepSeek 通过 OpenAI-compatible 协议接入，示例配置已给出
   `https://api.deepseek.com` 和 `deepseek-chat`；在本地 `.env` 设置 `IRA_MODEL_PROVIDER=openai_compatible`
   并填写 `IRA_MODEL_API_KEY` 后，执行 `python scripts/check_model_connection.py` 进行小流量连接检查。
+  趋势章节附带程序指标核验表，输出前清理占位引用与提示词数据泄露。
+  真实 DeepSeek 单任务长报告、人工修正及十页 DOCX 验收结果见开发日志。
   正式月报默认执行六次分章、一次统稿和一次模型审查；章节/统稿 Token 上限分别由
   `IRA_MODEL_SECTION_MAX_TOKENS`、`IRA_MODEL_EDITOR_MAX_TOKENS` 控制。真实 API 尚未在自动化中调用。
 - 使用其他 OpenAI-compatible 服务时，设置 `IRA_MODEL_PROVIDER=openai_compatible` 后，

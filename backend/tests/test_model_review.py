@@ -7,7 +7,9 @@ from app.core.config import Settings
 from app.db.database import Database
 from app.graph.sales_agents import (
     MODEL_SECTION_GUIDANCE,
+    SALES_OUTLINE,
     SalesModelBackedAgentSuite,
+    normalize_full_report,
     parse_model_review,
 )
 from app.main import create_app
@@ -245,6 +247,8 @@ def test_sectioned_sales_writer_calls_sections_and_editor() -> None:
     result = agents.write(sectioned_state())
 
     assert "## 核心摘要" in result["content"]
+    for marker in ("[M:monthly]", "[M:mom]", "[M:yoy]", "[M:ytd]"):
+        assert marker in result["content"]
     assert len(model.requests) == 7
     assert [request.max_tokens for request in model.requests] == [2048] * 6 + [8192]
     assert [item["node"] for item in result["usages"]] == [
@@ -261,3 +265,20 @@ def test_sectioned_sales_writer_rejects_wrong_section_heading() -> None:
 
     with pytest.raises(ModelProviderError):
         agents.write(sectioned_state())
+
+
+def test_full_report_removes_placeholders_and_editor_payload_leakage() -> None:
+    sections = "\n\n".join(f"## {title}\n\n正文[数字]。" for title, _ in SALES_OUTLINE[:-1])
+    content = (
+        "# 月销量报告\n\n## 核心摘要\n\n摘要[数字1]。\n\n"
+        + sections
+        + "\n\n## 参考来源\n\n- [1] 公开资料。"
+        + '\n结构化指标：[{"value": 1}]\n程序派生统计：{"rank": 1}'
+    )
+
+    cleaned = normalize_full_report(content)
+
+    assert "[数字" not in cleaned
+    assert "结构化指标：[" not in cleaned
+    assert "程序派生统计：{" not in cleaned
+    assert cleaned.endswith("- [1] 公开资料。")

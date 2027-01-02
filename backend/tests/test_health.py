@@ -8,7 +8,7 @@ def test_health_check_reports_database_status(client: TestClient) -> None:
     assert response.headers["X-Request-ID"] == "health-test"
     assert response.json() == {
         "status": "ok",
-        "version": "0.9.0",
+        "version": "0.9.1",
         "environment": "test",
         "database": "ok",
         "schema_version": "0003_trend_chart",
