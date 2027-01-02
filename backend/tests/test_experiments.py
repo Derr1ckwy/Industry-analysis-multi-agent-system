@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from app.core.config import Settings
-from app.services.experiments import ExperimentRunner
+from app.services.experiments import ExperimentRunner, _monthly_variation
 from app.services.model_client import ModelResult
 
 EXPERIMENT_DIR = Path(__file__).resolve().parents[2] / "experiments"
@@ -227,3 +227,35 @@ def test_snapshot_filters_future_evidence_and_topic_metrics(tmp_path: Path) -> N
     filtered_topics = ExperimentRunner._items_through_month(loaded, "2026-03", "month")
 
     assert [item["value"] for item in filtered_topics] == [882000]
+
+
+def test_repetition_start_resumes_and_computes_stability(tmp_path: Path) -> None:
+    config = experiment_config()
+    config["report_months"] = ["2024-03", "2025-03"]
+    config["repetitions"] = 2
+    config["repetition_start"] = 2
+    output = tmp_path / "results"
+
+    summary = ExperimentRunner(settings(tmp_path)).run(config, output, EXPERIMENT_DIR)
+    runs = [
+        json.loads(line)
+        for line in (output / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+
+    assert len(runs) == 4
+    assert {run["repetition"] for run in runs} == {2}
+    assert summary["repetition_start"] == 2
+    assert summary["variants"]["single_agent"]["monthly_character_variation"] == 0.0
+    assert summary["variants"]["langgraph"]["monthly_character_variation"] == 0.0
+
+
+def test_monthly_variation_uses_coefficient_of_variation() -> None:
+    runs = [
+        {"report_month": "2026-01", "value": 100},
+        {"report_month": "2026-01", "value": 200},
+        {"report_month": "2026-02", "value": 10},
+        {"report_month": "2026-02", "value": 20},
+        {"report_month": "2026-03", "value": 50},
+    ]
+
+    assert _monthly_variation(runs, lambda run: run["value"]) == 0.3333

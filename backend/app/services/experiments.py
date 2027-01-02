@@ -5,6 +5,7 @@ import re
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from statistics import pstdev
 from time import perf_counter
 from typing import Any
 from uuid import uuid4
@@ -71,7 +72,9 @@ class ExperimentRunner:
         topic_metrics = self._load_topic_metrics(base_dir / config.get("topic_metrics_path", ""))
         runs = []
         for report_month in config["report_months"]:
-            for repetition in range(1, config["repetitions"] + 1):
+            for repetition in range(
+                int(config.get("repetition_start", 1)), config["repetitions"] + 1
+            ):
                 for variant in VARIANTS:
                     runs.append(
                         self._run_one(
@@ -322,6 +325,8 @@ class ExperimentRunner:
             raise ValueError("Experiment requires at least one report month")
         if not 1 <= int(config["repetitions"]) <= 20:
             raise ValueError("Experiment repetitions must be between 1 and 20")
+        if not 1 <= int(config.get("repetition_start", 1)) <= int(config["repetitions"]):
+            raise ValueError("Experiment repetition_start must be within repetitions")
 
     def _summarize(self, config: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any]:
         return {
@@ -329,6 +334,7 @@ class ExperimentRunner:
             "mode": config["mode"],
             "report_months": config["report_months"],
             "repetitions": config["repetitions"],
+            "repetition_start": int(config.get("repetition_start", 1)),
             "generated_at": datetime.now(UTC).isoformat(),
             "variants": {
                 variant: self._summarize_variant([run for run in runs if run["variant"] == variant])
@@ -382,6 +388,15 @@ class ExperimentRunner:
             "prompt_tokens": sum(int(usage.get("prompt_tokens", 0)) for usage in usages),
             "completion_tokens": sum(int(usage.get("completion_tokens", 0)) for usage in usages),
             "average_latency_ms": _mean([run["latency_ms"] for run in successful]),
+            "monthly_character_variation": _monthly_variation(
+                successful,
+                lambda run: report_quality_metrics(run["report_markdown"])[
+                    "non_whitespace_characters"
+                ],
+            ),
+            "monthly_latency_variation": _monthly_variation(
+                successful, lambda run: run["latency_ms"]
+            ),
             "estimated_cost": str(
                 sum(
                     (Decimal(str(usage.get("estimated_cost", "0"))) for usage in usages), Decimal(0)
@@ -389,6 +404,20 @@ class ExperimentRunner:
             ),
             "error_types": sorted({run["error_type"] for run in runs if run["error_type"]}),
         }
+
+
+def _monthly_variation(runs: list[dict[str, Any]], value) -> float:
+    by_month: dict[str, list[float]] = {}
+    for run in runs:
+        by_month.setdefault(run["report_month"], []).append(float(value(run)))
+    variations = []
+    for values in by_month.values():
+        if len(values) < 2:
+            continue
+        average = sum(values) / len(values)
+        if average:
+            variations.append(pstdev(values) / average)
+    return _mean(variations)
 
 
 def _numeric_consistency(run: dict[str, Any]) -> float:
@@ -445,6 +474,8 @@ def _write_outputs(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     fields = [
+        "monthly_character_variation",
+        "monthly_latency_variation",
         "validation_pass_rate",
         "ai_review_pass_rate",
         "average_report_characters",
