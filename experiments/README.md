@@ -75,6 +75,35 @@ python scripts/run_experiments.py --config outputs/experiments/nev-real-snapshot
 `topic_metrics_path` 可省略，旧的合成配置不需要修改。真实任务的原始运行目录不进入 Git，
 正式论文使用时应另行归档固定快照、运行结果和人工评分。
 
+## 人工评价工作簿
+
+从真实运行导出的 `runs.jsonl` 生成逐份报告与 UTF-8 BOM 工作簿：
+
+```powershell
+python scripts/export_human_evaluation.py `
+  --runs outputs/experiments/<运行目录>/runs.jsonl `
+  --output outputs/evaluations/<评价目录>
+```
+
+每份报告需由评价人选取 5—10 个关键论断，填写评价人、日期及以下字段：
+
+- `supported_claims` / `total_claims`：能被指标或原文直接支持的论断数/总论断数。
+- `numeric_error_count`：数值、单位、基期或高低比较错误数。
+- `unsupported_claim_count`：无证据解释、跨口径或过度因果推断数量。
+- `edited_character_count`：人工修订正文的增删字符数，配合原文字符数计算人工修改率。
+- `evaluation_notes`：错误位置与修订理由。
+
+未填写 `evaluator` 的行保持待评价状态，不参与人工均值。完成后汇总并写回实验 `summary.json`：
+
+```powershell
+python scripts/summarize_human_evaluation.py `
+  --workbook outputs/evaluations/<评价目录>/human_evaluation.csv `
+  --summary outputs/experiments/<运行目录>/summary.json
+```
+
+汇总同时输出 `manual_evaluation.json`，保留每项评价记录。AI 可协助定位疑似问题，
+但正式论文的人工评分应记录真实评价人，不能把模型自评直接作为独立人工评分。
+
 ## 输出文件
 
 - `config.resolved.json`：实验输入和脱敏模型参数。

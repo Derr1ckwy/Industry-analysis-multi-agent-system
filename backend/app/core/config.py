@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     """Runtime settings loaded from environment variables and `.env`."""
 
     app_name: str = "NEV Sales Report API"
-    app_version: str = "0.11.0"
+    app_version: str = "0.12.0"
     environment: str = "development"
     debug: bool = False
     api_prefix: str = "/api"
