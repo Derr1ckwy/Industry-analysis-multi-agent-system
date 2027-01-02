@@ -56,6 +56,7 @@ export interface Source {
   url: string | null
   original_filename: string | null
   processing_status: 'pending' | 'processing' | 'ready' | 'failed'
+  published_at?: string | null
   chunk_count: number
   size_bytes: number | null
 }

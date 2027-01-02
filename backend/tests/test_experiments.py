@@ -184,4 +184,46 @@ def test_experiment_records_model_call_and_token_differences(tmp_path: Path) -> 
     assert workflow["core_summary_rate"] == 1.0
     assert workflow["average_report_characters"] > single["average_report_characters"]
     assert workflow["exact_duplicate_paragraph_rate"] == 0.0
+    assert single["validation_pass_rate"] == 1.0
+    assert workflow["validation_pass_rate"] == 1.0
+    assert single["ai_review_pass_rate"] == 0.0
+    assert workflow["ai_review_pass_rate"] == 1.0
+    assert workflow["topic_reference_rate"] == 1.0
     assert model.calls == 9
+
+
+def test_snapshot_filters_future_evidence_and_topic_metrics(tmp_path: Path) -> None:
+    evidence = [
+        {"published_at": "2026-02-10", "value": "current"},
+        {"published_at": "2026-03-09", "value": "future"},
+        {"value": "undated"},
+    ]
+    filtered = ExperimentRunner._items_through_month(evidence, "2026-02", "published_at")
+
+    assert [item["value"] for item in filtered] == ["current", "undated"]
+    topics = [
+        {
+            "topic": "domestic_sales",
+            "label": "国内销量",
+            "month": "2026-03",
+            "value": 882000,
+            "unit": "辆",
+            "source_url": "https://example.com/current",
+            "published_at": "2026-04-08",
+        },
+        {
+            "topic": "export_sales",
+            "label": "出口",
+            "month": "2026-04",
+            "value": 400000,
+            "unit": "辆",
+            "source_url": "https://example.com/future",
+            "published_at": "2026-05-08",
+        },
+    ]
+    path = tmp_path / "topics.json"
+    path.write_text(json.dumps(topics), encoding="utf-8")
+    loaded = ExperimentRunner._load_topic_metrics(path)
+    filtered_topics = ExperimentRunner._items_through_month(loaded, "2026-03", "month")
+
+    assert [item["value"] for item in filtered_topics] == [882000]

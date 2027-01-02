@@ -206,6 +206,8 @@ npm run test:e2e
 运行 `python scripts/run_experiments.py --config experiments/config.example.json`，
 默认在 `outputs/experiments` 导出配置、数据快照、原始报告、JSONL、JSON/CSV 汇总和评价说明。
 离线结果仅验证实验管线，不作为真实模型效果数据，详见[实验说明](experiments/README.md)。
+可用 `scripts/export_experiment_snapshot.py` 从真实任务导出固定销量、主题与证据快照，再执行同一对照实验；
+实验会按报告月过滤未来资料，并汇总主题引用覆盖率。
 
 详细范围见[项目规划](毕业设计项目规划.md)、[需求规格说明](docs/需求规格说明.md)、
 [架构设计](docs/架构设计.md)及[开发日志](docs/开发日志.md)。

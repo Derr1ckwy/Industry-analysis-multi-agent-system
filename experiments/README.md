@@ -22,10 +22,13 @@
 | 数字一致率 | 指标标识、已计算数值或不可计算原因与指标快照一致的比例 |
 | 章节完整率 | 七个固定二级标题的完成比例 |
 | 引用编号覆盖率 | 报告引用的文本证据占已检索证据的比例 |
+| 主题引用覆盖率 | 国内销量与出口主题标识的覆盖比例；无主题数据时按兼容值1记录 |
 | 报告篇幅 | 报告正文的非空白字符数均值 |
 | 核心摘要占比 | 具有统稿核心摘要的报告占比 |
 | 分析维度覆盖率 | 核心摘要、指标比较、历史趋势、国内与出口、政策环境、证据溯源、局限与观察七类代理检查 |
 | 精确重复段落率 | 至少40字的非表格正文段落中，完全重复段落所占比例 |
+| 确定性核验通过率 | 指标、文本和主题硬校验全部通过的报告占比 |
+| AI审查通过率 | 模型审查 `decision=pass` 的报告占比；`single_agent` 无审查节点，记为0 |
 | 修订与用量 | 修订次数、模型调用、Token、耗时和返回的估算费用 |
 
 引用编号覆盖率不等于原文支持程度。证据支持和人工修改量需要独立人工评分，
@@ -52,6 +55,25 @@ python scripts/run_experiments.py `
 真实模型实验时，将配置中的 `mode` 改为 `openai_compatible`，并确保 `.env` 已配置
 `IRA_MODEL_PROVIDER`、`IRA_MODEL_API_KEY`、`IRA_MODEL_BASE_URL`、`IRA_MODEL_NAME`。
 模型名称、温度和重试参数会脱敏写入 `config.resolved.json`，密钥不会写入结果。
+
+## 真实任务快照
+
+`scripts/export_experiment_snapshot.py` 可从运行中的后端导出真实任务，包含销量 CSV、主题指标、证据原文、发布时间和实验配置：
+
+```powershell
+python scripts/export_experiment_snapshot.py `
+  --task-id <真实任务ID> `
+  --output outputs/experiments/nev-real-snapshot `
+  --name nev-real-model-comparison `
+  --mode openai_compatible `
+  --months 2026-02,2026-03 `
+  --repetitions 1
+python scripts/run_experiments.py --config outputs/experiments/nev-real-snapshot/config.json
+```
+
+实验按报告月过滤证据发布日期和主题月份，防止使用报告月之后发布的信息。
+`topic_metrics_path` 可省略，旧的合成配置不需要修改。真实任务的原始运行目录不进入 Git，
+正式论文使用时应另行归档固定快照、运行结果和人工评分。
 
 ## 输出文件
 

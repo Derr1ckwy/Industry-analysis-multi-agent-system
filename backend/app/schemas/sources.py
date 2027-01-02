@@ -25,6 +25,7 @@ class SourceRead(BaseModel):
     size_bytes: int | None
     mime_type: str | None
     chunk_count: int
+    published_at: str | None = None
     created_at: datetime
 
     @classmethod
@@ -41,6 +42,7 @@ class SourceRead(BaseModel):
             processing_status=SourceStatus(source.processing_status),
             size_bytes=metadata.get("size_bytes"),
             mime_type=metadata.get("mime_type"),
+            published_at=metadata.get("published_at"),
             chunk_count=chunk_count,
             created_at=source.created_at,
         )

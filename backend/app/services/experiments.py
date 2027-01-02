@@ -68,6 +68,7 @@ class ExperimentRunner:
         }
         evidence = self._load_evidence(base_dir / config["evidence_path"])
         sales_csv = (base_dir / config["sales_csv_path"]).read_text(encoding="utf-8-sig")
+        topic_metrics = self._load_topic_metrics(base_dir / config.get("topic_metrics_path", ""))
         runs = []
         for report_month in config["report_months"]:
             for repetition in range(1, config["repetitions"] + 1):
@@ -80,6 +81,7 @@ class ExperimentRunner:
                             variant=variant,
                             sales_csv=sales_csv,
                             evidence=evidence,
+                            topic_metrics=topic_metrics,
                         )
                     )
         summary = self._summarize(config, runs)
@@ -95,6 +97,7 @@ class ExperimentRunner:
         variant: str,
         sales_csv: str,
         evidence: list[dict[str, Any]],
+        topic_metrics: list[dict[str, Any]],
     ) -> dict[str, Any]:
         started = perf_counter()
         record = {
@@ -114,7 +117,9 @@ class ExperimentRunner:
         }
         database = None
         try:
-            database, agents, state = self._prepare(config, report_month, sales_csv, evidence)
+            database, agents, state = self._prepare(
+                config, report_month, sales_csv, evidence, topic_metrics
+            )
             if variant == "single_agent":
                 result = self._run_single(agents, state)
             else:
@@ -124,6 +129,7 @@ class ExperimentRunner:
             record["sales_batch_id"] = state["sales_batch_id"]
             record["sales_metrics"] = state["sales_metrics"]
             record["sales_trend"] = state["sales_trend"]
+            record["topic_metrics"] = state.get("topic_metrics", [])
         except Exception as exc:
             record["error_type"] = type(exc).__name__
         finally:
@@ -138,7 +144,14 @@ class ExperimentRunner:
         report_month: str,
         sales_csv: str,
         evidence: list[dict[str, Any]],
+        topic_metrics: list[dict[str, Any]],
     ):
+        evidence = self._items_through_month(evidence, report_month, "published_at")
+        topic_metrics = self._items_through_month(
+            topic_metrics,
+            report_month,
+            "month",
+        )
         database = Database("sqlite://")
         database.create_schema()
         task_id = str(uuid4())
@@ -160,6 +173,7 @@ class ExperimentRunner:
                 filename="experiment.csv",
                 content_type="text/csv",
                 stream=io.BytesIO(self._filter_sales_csv(sales_csv, report_month)),
+                collection={"topic_metrics": topic_metrics},
             )
             if batch.status != "ready":
                 raise ValueError("Experiment sales batch failed validation")
@@ -244,6 +258,27 @@ class ExperimentRunner:
         return content, usage if isinstance(usage, dict) else None
 
     @staticmethod
+    def _load_topic_metrics(path: Path) -> list[dict[str, Any]]:
+        if not path.is_file():
+            return []
+        items = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(items, list):
+            raise ValueError("Experiment topic metrics must be an array")
+        required = {"topic", "label", "month", "value", "unit", "source_url", "published_at"}
+        for item in items:
+            if not isinstance(item, dict) or not required <= item.keys():
+                raise ValueError("Experiment topic metric is missing required fields")
+        return items
+
+    @staticmethod
+    def _items_through_month(
+        items: list[dict[str, Any]], report_month: str, field: str
+    ) -> list[dict[str, Any]]:
+        return [
+            item for item in items if not item.get(field) or str(item[field])[:7] <= report_month
+        ]
+
+    @staticmethod
     def _filter_sales_csv(text: str, report_month: str) -> bytes:
         reader = csv.DictReader(io.StringIO(text))
         if not reader.fieldnames:
@@ -320,8 +355,20 @@ class ExperimentRunner:
             "citation_reference_rate": _mean(
                 [float(run["citation_review"].get("citation_coverage", 0.0)) for run in successful]
             ),
+            "topic_reference_rate": _mean(
+                [
+                    float(run["citation_review"].get("topic_citation_coverage", 1.0))
+                    for run in successful
+                ]
+            ),
             "average_revision_count": _mean([run["revision_count"] for run in successful]),
             "model_calls": len(usages),
+            "validation_pass_rate": _mean(
+                run["citation_review"].get("passed", False) for run in successful
+            ),
+            "ai_review_pass_rate": _mean(
+                run["ai_review"].get("decision") == "pass" for run in successful
+            ),
             "average_report_characters": _mean(
                 item["non_whitespace_characters"] for item in quality
             ),
@@ -398,6 +445,8 @@ def _write_outputs(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     fields = [
+        "validation_pass_rate",
+        "ai_review_pass_rate",
         "average_report_characters",
         "core_summary_rate",
         "analysis_dimension_coverage_rate",
@@ -409,6 +458,7 @@ def _write_outputs(
         "numeric_consistency_rate",
         "section_completeness_rate",
         "citation_reference_rate",
+        "topic_reference_rate",
         "average_revision_count",
         "model_calls",
         "prompt_tokens",
@@ -440,17 +490,21 @@ def _write_outputs(
         "",
         "## 汇总",
         "",
-        "| 方案 | 成功率 | 数字一致率 | 章节完整率 | 引用编号覆盖率 | 模型调用 |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| 方案 | 完成率 | 核验通过率 | AI审查通过率 | 数字一致率 | "
+        "章节完整率 | 文本引用 | 主题引用 | 模型调用 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for variant, values in summary["variants"].items():
         success = f"{values['success_rate']:.2%}"
         numeric = f"{values['numeric_consistency_rate']:.2%}"
         sections = f"{values['section_completeness_rate']:.2%}"
         citations = f"{values['citation_reference_rate']:.2%}"
+        validation = f"{values['validation_pass_rate']:.2%}"
+        ai_review = f"{values['ai_review_pass_rate']:.2%}"
+        topics = f"{values['topic_reference_rate']:.2%}"
         lines.append(
-            f"| {variant} | {success} | {numeric} | {sections} | {citations} "
-            f"| {values['model_calls']} |"
+            f"| {variant} | {success} | {validation} | {ai_review} | {numeric} | {sections} "
+            f"| {citations} | {topics} | {values['model_calls']} |"
         )
     lines.extend(
         [
