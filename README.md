@@ -43,6 +43,24 @@ server.py                   旧课题服务入口，仅作迁移参考
 pyproject.toml              Python 依赖与工具配置
 ```
 
+## 快速启动与部署
+
+Windows 一键创建环境并启动前后端：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start_dev.ps1
+```
+
+Docker Compose：
+
+```bash
+docker compose build
+docker compose up -d
+```
+
+数据、图表和导出文件的持久化位置及备份方法见[部署与使用](docs/部署与使用.md)。
+完整安装和验收命令见[可复现验收](docs/可复现验收.md)。
+
 ## 本地开发
 
 要求 Python 3.11—3.13、Node.js 22.12+（推荐 Node 24 LTS）。当前 Chroma 验收使用项目 `.venv` 中的 Python 3.13.5。
@@ -51,7 +69,7 @@ pyproject.toml              Python 依赖与工具配置
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements-dev.txt
+pip install -r requirements-lock.txt
 # 仅运行旧课题原型时才需要额外执行：pip install -e .[legacy]
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 uvicorn app.main:app --app-dir backend --reload
@@ -80,7 +98,7 @@ Vite 默认代理到后端 8000 端口，可通过 `VITE_BACKEND_TARGET` 调整�
 4. 按需添加 PDF/TXT 或指定网页作为解释性资料。
 5. 点击“生成月报”，等待自动检查完成后核对指标、正文和文本证据。
 6. 通过、编辑后通过或填写意见驳回；审核对象绑定具体报告版本。
-7. 查阅版本差异并下载指定版本的 Markdown 或 DOCX。
+7. 查阅版本差异并下载指定版本的 Markdown、DOCX 或趋势图；文件同时保存在 `data/exports/{task_id}/` 和 `data/charts/{task_id}/`。
 
 CSV 字段如下，也支持“统计月份、统计对象、统计口径、销量、单位、来源网址、发布时间”中文表头：
 
@@ -122,7 +140,18 @@ month,object,caliber,sales,unit,source_url,published_at
 | POST | `/api/tasks/{task_id}/reports/{report_id}/exports` | 导出指定版本 MD/DOCX |
 | GET | `/api/tasks/{task_id}/reports/{report_id}/exports/{artifact_id}/download` | 校验后下载附件 |
 
-## 测试
+## 测试与统一验收
+
+完整验收（包含浏览器端到端）：
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\verify_project.py --e2e --browser-channel msedge
+```
+
+不使用本机 Edge 时，先执行 `npx playwright install chromium`，然后运行
+`python scripts/verify_project.py --e2e`。后端覆盖率门槛为 85%，任一检查失败即返回非零状态。
+
+也可以分别执行：
 
 ```powershell
 python -m pytest -q
@@ -150,7 +179,7 @@ npm run test:e2e
   `IRA_PUBLIC_SALES_ALLOWED_DOMAINS` 控制采集域名白名单，`IRA_PUBLIC_SALES_DELAY_SECONDS` 控制请求间隔。
 - 当前自动解析支持部分“销量达到/销售”及“产销分别完成”文本格式；不匹配或缺月份时明确提示，
   真实公开网站的连通性与版式变化需单独验收。
-- 新增销量字段和新表通过启动时的幂等建表及 SQLite 加列兼容处理创建；完整迁移体系仍待完善。
+- 新增销量字段和新表通过启动时的幂等建表及 SQLite 加列兼容处理创建；`schema_migrations` 记录当前结构版本，健康检查返回 `schema_version`。
 - 默认使用离线智能体验证完整流程。设置 `IRA_MODEL_PROVIDER=openai_compatible` 后，
   必须配置 `IRA_MODEL_API_KEY`、`IRA_MODEL_BASE_URL` 和 `IRA_MODEL_NAME`。
 - 引用检查验证指标标识和文本编号映射，不能替代人工判断证据是否真正支持解释。

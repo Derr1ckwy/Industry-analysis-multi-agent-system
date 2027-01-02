@@ -286,9 +286,14 @@ def test_legacy_sqlite_schema_is_upgraded_without_losing_data(tmp_path) -> None:
         report_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(report_versions)")
         }
+        migration_version = connection.execute(
+            "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
+        ).fetchone()
         snapshot_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(report_evidence_snapshots)")
         }
+    assert "trend_chart_path" in report_columns
+    assert migration_version == ("0003_trend_chart",)
     assert task == ("旧课题任务",)
     assert {"report_month", "statistical_object", "statistical_caliber"} <= task_columns
     assert "sales_batch_id" in report_columns

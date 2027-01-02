@@ -1,0 +1,39 @@
+name: nev-sales-report
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      IRA_ENVIRONMENT: production
+      IRA_DATABASE_URL: sqlite:////app/data/research.db
+      IRA_STORAGE_DIR: /app/data
+      IRA_WORKFLOW_CHECKPOINT_PATH: /app/data/workflow_checkpoints.sqlite
+      IRA_CHROMA_DIR: /app/data/chroma
+      IRA_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      IRA_RETRIEVAL_BACKEND: lexical
+      IRA_MODEL_PROVIDER: offline
+    volumes:
+      - nev-data:/app/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_BACKEND_TARGET: http://backend:8000
+    environment:
+      VITE_BACKEND_TARGET: http://backend:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  nev-data:

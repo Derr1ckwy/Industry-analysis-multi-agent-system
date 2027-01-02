@@ -7,6 +7,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
 
+SCHEMA_VERSION = "0003_trend_chart"
+
 
 class Database:
     """Owns the SQLAlchemy engine and session factory for one application."""
@@ -74,6 +76,14 @@ class Database:
                         connection.execute(
                             text(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
                         )
+
+            connection.execute(
+                text(
+                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at) "
+                    "VALUES (:version, CURRENT_TIMESTAMP)"
+                ),
+                {"version": SCHEMA_VERSION},
+            )
 
     @contextmanager
     def session(self) -> Iterator[Session]:
