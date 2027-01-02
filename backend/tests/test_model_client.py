@@ -98,3 +98,13 @@ def test_online_model_configuration_requires_credentials(tmp_path: Path) -> None
         model_settings(tmp_path, model_api_key="")
 
     assert "IRA_MODEL_API_KEY" in str(error.value)
+
+
+def test_model_request_can_override_token_limit(tmp_path: Path) -> None:
+    settings = model_settings(tmp_path)
+    session = FakeSession()
+    client = OpenAICompatibleChatClient(settings, session)
+
+    client.generate(ModelRequest(system_prompt="system", user_prompt="user", max_tokens=1234))
+
+    assert session.request["json"]["max_tokens"] == 1234

@@ -17,6 +17,13 @@ export const statusLabels: Record<TaskStatus, string> = {
 export const nodeLabels: Record<string, string> = {
   planner: '月报规划',
   researcher: '指标与证据检索',
+  'analyst.section_01': '数据口径与来源撰写',
+  'analyst.section_02': '当月销量概况撰写',
+  'analyst.section_03': '同比环比及趋势撰写',
+  'analyst.section_04': '国内销量与出口撰写',
+  'analyst.section_05': '政策与产业环境撰写',
+  'analyst.section_06': '解释与局限撰写',
+  editor: '全局统稿',
   analyst: '月报撰写',
   verifier: '引用核验',
   reviewer: 'AI 审查',

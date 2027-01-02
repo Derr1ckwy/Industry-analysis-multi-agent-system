@@ -18,6 +18,7 @@ class ModelRequest:
     system_prompt: str
     user_prompt: str
     json_mode: bool = False
+    max_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -89,7 +90,7 @@ class OpenAICompatibleChatClient:
                 {"role": "user", "content": request.user_prompt},
             ],
             "temperature": self.settings.model_temperature,
-            "max_tokens": self.settings.model_max_tokens,
+            "max_tokens": request.max_tokens or self.settings.model_max_tokens,
         }
         if request.json_mode:
             payload["response_format"] = {"type": "json_object"}

@@ -105,6 +105,30 @@ class FakeModelClient:
                     "issues": [],
                 }
             )
+        elif "总编辑" in request.system_prompt:
+            content = (
+                "# 2025-03 中国新能源汽车销量分析报告\n\n"
+                "## 核心摘要\n\n当月销量与趋势均有程序指标支持。\n\n"
+                "## 数据口径与来源\n\n统一为辆。\n\n"
+                "## 当月销量概况\n\n120,000辆 [M:monthly]。\n\n"
+                "## 同比环比及变化趋势\n\n50% [M:mom]；20% [M:yoy]；"
+                "290,000辆 [M:ytd]。\n\n"
+                "## 国内销量与出口\n\n总销量不拆分。\n\n"
+                "## 政策与产业环境\n\n无政策归因。\n\n"
+                "## 解释与局限\n\n仅作流程演示 [1] [2]。\n\n"
+                "## 参考来源\n\n合成证据 [1] [2]。"
+            )
+        elif "本次只撰写一个指定章节" in request.system_prompt:
+            title = request.user_prompt.split("本章标题：", 1)[1].splitlines()[0]
+            sections = {
+                "数据口径与来源": "统一为辆，使用同一统计口径。",
+                "当月销量概况": "120,000辆 [M:monthly]。",
+                "同比环比及变化趋势": "50% [M:mom]；20% [M:yoy]；290,000辆 [M:ytd]。",
+                "国内销量与出口": "总销量不拆分。",
+                "政策与产业环境": "无政策归因。",
+                "解释与局限": "仅作流程演示 [1] [2]。",
+            }
+            content = f"## {title}\n\n{sections[title]}"
         else:
             content = (
                 "# 2025-03 中国新能源汽车销量分析报告\n\n"
@@ -148,12 +172,16 @@ def test_experiment_records_model_call_and_token_differences(tmp_path: Path) -> 
     single = summary["variants"]["single_agent"]
     workflow = summary["variants"]["langgraph"]
     assert single["model_calls"] == 1
-    assert workflow["model_calls"] == 2
+
+    assert workflow["model_calls"] == 8
     assert single["prompt_tokens"] == 10
-    assert workflow["prompt_tokens"] == 20
+    assert workflow["prompt_tokens"] == 80
     assert single["completion_tokens"] == 5
-    assert workflow["completion_tokens"] == 10
+    assert workflow["completion_tokens"] == 40
     assert single["numeric_consistency_rate"] == 1.0
     assert workflow["numeric_consistency_rate"] == 1.0
     assert workflow["average_revision_count"] == 0
-    assert model.calls == 3
+    assert workflow["core_summary_rate"] == 1.0
+    assert workflow["average_report_characters"] > single["average_report_characters"]
+    assert workflow["exact_duplicate_paragraph_rate"] == 0.0
+    assert model.calls == 9

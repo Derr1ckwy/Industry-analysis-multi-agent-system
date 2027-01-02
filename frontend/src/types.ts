@@ -109,7 +109,16 @@ export interface Workflow {
     issues?: string[]
   }
   human_review: { action?: string; feedback?: string }
-  metrics: Record<string, unknown>
+  metrics: {
+    model_usages?: unknown
+    report_quality?: {
+      non_whitespace_characters: number
+      core_summary_present: boolean
+      analysis_dimension_coverage: number
+      analysis_dimensions: Record<string, boolean>
+      exact_duplicate_paragraph_rate: number
+    }
+  }
 }
 export interface Report {
   id: string

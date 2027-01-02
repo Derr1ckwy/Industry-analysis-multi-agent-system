@@ -42,7 +42,13 @@ def create_app(
             retriever = create_evidence_retriever(app_settings, database.session_factory)
             model_client = create_model_client(app_settings)
             configured_agents = (
-                SalesModelBackedAgentSuite(retriever, database.session_factory, model_client)
+                SalesModelBackedAgentSuite(
+                    retriever,
+                    database.session_factory,
+                    model_client,
+                    section_max_tokens=app_settings.model_section_max_tokens,
+                    editor_max_tokens=app_settings.model_editor_max_tokens,
+                )
                 if model_client is not None
                 else SalesEvidenceAgentSuite(retriever, database.session_factory)
             )

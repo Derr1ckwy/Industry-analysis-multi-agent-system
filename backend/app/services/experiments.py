@@ -23,6 +23,7 @@ from app.graph.sales_agents import (
 )
 from app.graph.state import ResearchState, create_initial_state
 from app.services.model_client import ChatModelClient
+from app.services.report_quality import report_quality_metrics
 from app.services.sales_analysis import SalesAnalysisService
 
 VARIANTS = ("single_agent", "langgraph")
@@ -60,6 +61,8 @@ class ExperimentRunner:
                 "name": self.settings.model_name,
                 "temperature": self.settings.model_temperature,
                 "max_tokens": self.settings.model_max_tokens,
+                "section_max_tokens": self.settings.model_section_max_tokens,
+                "editor_max_tokens": self.settings.model_editor_max_tokens,
                 "max_attempts": self.settings.model_max_attempts,
             },
         }
@@ -181,6 +184,8 @@ class ExperimentRunner:
                 retriever,
                 database.session_factory,
                 self.model_client,
+                section_max_tokens=self.settings.model_section_max_tokens,
+                editor_max_tokens=self.settings.model_editor_max_tokens,
                 review_with_model=config.get("model_review", True),
             )
         return database, agents, state
@@ -196,7 +201,8 @@ class ExperimentRunner:
     def _run_single(self, agents, state: ResearchState) -> dict[str, Any]:
         state["outline"] = agents.plan(state)
         self._update_research(state, agents.research(state))
-        result = agents.write(state)
+        writer = getattr(agents, "write_single_pass", agents.write)
+        result = writer(state)
         content, usage = self._content_and_usage(result)
         state["draft_markdown"] = content
         return {
@@ -302,6 +308,7 @@ class ExperimentRunner:
     @staticmethod
     def _summarize_variant(runs: list[dict[str, Any]]) -> dict[str, Any]:
         successful = [run for run in runs if run["success"]]
+        quality = [report_quality_metrics(run["report_markdown"]) for run in successful]
         usages = [usage for run in runs for usage in run["model_usages"]]
         return {
             "run_count": len(runs),
@@ -314,6 +321,16 @@ class ExperimentRunner:
             ),
             "average_revision_count": _mean([run["revision_count"] for run in successful]),
             "model_calls": len(usages),
+            "average_report_characters": _mean(
+                item["non_whitespace_characters"] for item in quality
+            ),
+            "core_summary_rate": _mean(item["core_summary_present"] for item in quality),
+            "analysis_dimension_coverage_rate": _mean(
+                item["analysis_dimension_coverage"] for item in quality
+            ),
+            "exact_duplicate_paragraph_rate": _mean(
+                item["exact_duplicate_paragraph_rate"] for item in quality
+            ),
             "prompt_tokens": sum(int(usage.get("prompt_tokens", 0)) for usage in usages),
             "completion_tokens": sum(int(usage.get("completion_tokens", 0)) for usage in usages),
             "average_latency_ms": _mean([run["latency_ms"] for run in successful]),
@@ -380,6 +397,10 @@ def _write_outputs(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     fields = [
+        "average_report_characters",
+        "core_summary_rate",
+        "analysis_dimension_coverage_rate",
+        "exact_duplicate_paragraph_rate",
         "variant",
         "run_count",
         "success_count",
@@ -414,7 +435,7 @@ def _write_outputs(
         "- 数字一致率：指标标识、已计算数值或不可计算原因与指标快照一致的比例。",
         "- 章节完整率：七个固定二级标题的完成比例。",
         "- 引用编号覆盖率：报告引用的文本证据占已检索证据的比例，不等于原文支持程度。",
-        "- 运行指标：成功率、修订次数、模型调用、Token、耗时和返回的估算费用。",
+        "- 指标：运行与用量、非空白字符数、核心摘要、分析维度覆盖率和精确重复段落率。",
         "",
         "## 汇总",
         "",

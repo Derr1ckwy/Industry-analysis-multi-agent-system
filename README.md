@@ -19,6 +19,8 @@
 - 可替换检索：默认词项基线；可选 Chroma 持久化语义索引、任务隔离、来源替换和手动重建。
 - 七节点 LangGraph：月报规划、指标与证据检索、撰写、引用检查、自动审查、人工审核和保存。
 - 双层自动审查：确定性硬校验优先，模型继续检查章节、数字表述和解释证据，并返回结构化问题。
+- 分章长报告：正式模型路径依次撰写六个内容章节，再全局统稿生成核心摘要、去重和衔接；单次整篇生成保留为实验基线。
+- 内容质量指标：非空白字符数、核心摘要、七类分析维度覆盖和精确重复段落率随检查点及实验结果保存。
 - 固定月报：数据口径与来源、当月销量概况、同比环比及变化趋势、国内销量与出口、政策与产业环境、解释与局限、参考来源。
 - 数字溯源：`[M:monthly]`、`[M:mom]`、`[M:yoy]`、`[M:ytd]` 关联指标快照，文本使用编号引用。
 - 执行可靠性：后台队列、SSE、取消、有限修订、失败重试、检查点和服务重启恢复。
@@ -180,7 +182,12 @@ npm run test:e2e
 - 当前自动解析支持部分“销量达到/销售”及“产销分别完成”文本格式；不匹配或缺月份时明确提示，
   真实公开网站的连通性与版式变化需单独验收。
 - 新增销量字段和新表通过启动时的幂等建表及 SQLite 加列兼容处理创建；`schema_migrations` 记录当前结构版本，健康检查返回 `schema_version`。
-- 默认使用离线智能体验证完整流程。设置 `IRA_MODEL_PROVIDER=openai_compatible` 后，
+- 默认使用离线智能体验证完整流程。DeepSeek 通过 OpenAI-compatible 协议接入，示例配置已给出
+  `https://api.deepseek.com` 和 `deepseek-chat`；在本地 `.env` 设置 `IRA_MODEL_PROVIDER=openai_compatible`
+  并填写 `IRA_MODEL_API_KEY` 后，执行 `python scripts/check_model_connection.py` 进行小流量连接检查。
+  正式月报默认执行六次分章、一次统稿和一次模型审查；章节/统稿 Token 上限分别由
+  `IRA_MODEL_SECTION_MAX_TOKENS`、`IRA_MODEL_EDITOR_MAX_TOKENS` 控制。真实 API 尚未在自动化中调用。
+- 使用其他 OpenAI-compatible 服务时，设置 `IRA_MODEL_PROVIDER=openai_compatible` 后，
   必须配置 `IRA_MODEL_API_KEY`、`IRA_MODEL_BASE_URL` 和 `IRA_MODEL_NAME`。
 - 引用检查验证指标标识和文本编号映射，不能替代人工判断证据是否真正支持解释。
 - `IRA_MODEL_MAX_ATTEMPTS` 控制单次模型调用总尝试次数，仅网络错误、限流和服务端错误自动重试；

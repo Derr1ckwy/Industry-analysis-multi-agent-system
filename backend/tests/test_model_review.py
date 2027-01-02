@@ -5,7 +5,11 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.db.database import Database
-from app.graph.sales_agents import SalesModelBackedAgentSuite, parse_model_review
+from app.graph.sales_agents import (
+    MODEL_SECTION_GUIDANCE,
+    SalesModelBackedAgentSuite,
+    parse_model_review,
+)
 from app.main import create_app
 from app.services.evidence_retrieval import SQLAlchemyEvidenceRetriever
 from app.services.model_client import ModelProviderError, ModelRequest, ModelResult
@@ -155,3 +159,105 @@ def test_model_rejection_revises_and_records_each_node_usage(tmp_path) -> None:
     ]
     assert [request.json_mode for request in model.requests] == [False, True, False, True]
     database.dispose()
+
+
+def sectioned_state() -> dict:
+    return {
+        "report_month": "2025-03",
+        "statistical_object": "中国新能源汽车",
+        "statistical_caliber": "批发销量（含出口）",
+        "sales_batch_id": "batch-1",
+        "sales_metrics": [
+            {
+                "metric_type": "monthly",
+                "period": "2025-03",
+                "value": 120000,
+                "unit": "辆",
+                "status": "calculated",
+            },
+            {
+                "metric_type": "mom",
+                "period": "2025-03",
+                "value": 50,
+                "unit": "%",
+                "status": "calculated",
+                "base_period": "2025-02",
+                "base_value": 80000,
+            },
+            {
+                "metric_type": "yoy",
+                "period": "2025-03",
+                "value": 20,
+                "unit": "%",
+                "status": "calculated",
+                "base_period": "2024-03",
+                "base_value": 100000,
+            },
+            {
+                "metric_type": "ytd",
+                "period": "2025-03",
+                "value": 290000,
+                "unit": "辆",
+                "status": "calculated",
+                "base_period": "2025-01",
+            },
+        ],
+        "sales_trend": [
+            {
+                "month": month,
+                "sales_volume": value,
+                "source_url": f"https://example.com/{month}",
+                "published_at": "2025-04-10",
+            }
+            for month, value in [
+                ("2024-12", 70000),
+                ("2025-01", 90000),
+                ("2025-02", 80000),
+                ("2025-03", 120000),
+            ]
+        ],
+        "evidence_items": [
+            {
+                "citation_id": 1,
+                "source_id": "source-1",
+                "source_title": "公开月度简析",
+                "quote": "新能源汽车销量同比增长。",
+                "url": "https://example.com/source",
+                "ordinal": 0,
+            }
+        ],
+    }
+
+
+def test_sectioned_sales_writer_calls_sections_and_editor() -> None:
+    sections = [
+        f"## {title}\n\n{title}的具体分析，保留数据边界。" for title, _, _ in MODEL_SECTION_GUIDANCE
+    ]
+    complete_report = (
+        "# 2025-03 中国新能源汽车销量分析报告\n\n"
+        "## 核心摘要\n\n- 本月销量处于近四个月首位。\n\n"
+        + "\n\n".join(sections)
+        + "\n\n## 参考来源\n\n- [1] 公开月度简析。"
+    )
+    model = ScriptedChatClient([*sections, complete_report])
+    agents = SalesModelBackedAgentSuite(None, None, model)
+
+    result = agents.write(sectioned_state())
+
+    assert "## 核心摘要" in result["content"]
+    assert len(model.requests) == 7
+    assert [request.max_tokens for request in model.requests] == [2048] * 6 + [8192]
+    assert [item["node"] for item in result["usages"]] == [
+        *(f"analyst.section_{index:02d}" for index in range(1, 7)),
+        "editor",
+    ]
+    assert 'current_rank_high_to_low": 1' in model.requests[0].user_prompt
+    assert "本章文本证据" in model.requests[0].user_prompt
+
+
+def test_sectioned_sales_writer_rejects_wrong_section_heading() -> None:
+    model = ScriptedChatClient(["## 错误标题\n\n正文"])
+    agents = SalesModelBackedAgentSuite(None, None, model)
+
+    with pytest.raises(ModelProviderError):
+        agents.write(sectioned_state())

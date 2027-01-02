@@ -8,8 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     """Runtime settings loaded from environment variables and `.env`."""
+
     app_name: str = "NEV Sales Report API"
-    app_version: str = "0.8.0"
+    app_version: str = "0.9.0"
     environment: str = "development"
     debug: bool = False
     api_prefix: str = "/api"
@@ -45,6 +46,8 @@ class Settings(BaseSettings):
     model_request_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
     model_temperature: float = Field(default=0.2, ge=0, le=2)
     model_max_tokens: int = Field(default=4096, ge=256, le=32768)
+    model_section_max_tokens: int = Field(default=2048, ge=256, le=32768)
+    model_editor_max_tokens: int = Field(default=8192, ge=1024, le=32768)
     model_max_attempts: int = Field(default=2, ge=1, le=5)
     model_retry_backoff_seconds: float = Field(default=0.5, ge=0, le=10)
     sse_poll_interval_seconds: float = Field(default=0.5, gt=0, le=10)

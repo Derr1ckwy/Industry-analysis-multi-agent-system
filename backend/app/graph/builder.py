@@ -6,6 +6,7 @@ from langgraph.types import interrupt
 
 from app.graph.agents import ResearchAgentSuite
 from app.graph.state import ResearchState
+from app.services.report_quality import report_quality_metrics
 
 
 def build_research_workflow(
@@ -29,13 +30,18 @@ def build_research_workflow(
         if isinstance(result, str):
             return {"draft_markdown": result, "status": "writing"}
         content = str(result.get("content", "")).strip()
+
         if not content:
             raise ValueError("Analyst returned empty report content")
         metrics = dict(state.get("metrics", {}))
+        usages = result.get("usages")
         model_usages = list(metrics.get("model_usages", []))
         usage = result.get("usage")
+        if isinstance(usages, list):
+            model_usages.extend(item for item in usages if isinstance(item, dict))
         if isinstance(usage, dict):
             model_usages.append(usage)
+        metrics["report_quality"] = report_quality_metrics(content)
         metrics["model_usages"] = model_usages
         return {
             "draft_markdown": content,
@@ -48,15 +54,20 @@ def build_research_workflow(
 
     def reviewer_node(state: ResearchState) -> dict[str, Any]:
         result = dict(agents.review(state))
+        content = state.get("draft_markdown", "")
         usage = result.pop("_model_usage", None)
         decision = str(result.get("decision", "reject")).lower()
         if decision not in {"pass", "reject"}:
             raise ValueError("Reviewer decision must be 'pass' or 'reject'")
 
         metrics = dict(state.get("metrics", {}))
+        usages = result.get("usages")
         model_usages = list(metrics.get("model_usages", []))
+        if isinstance(usages, list):
+            model_usages.extend(item for item in usages if isinstance(item, dict))
         if isinstance(usage, dict):
             model_usages.append(usage)
+        metrics["report_quality"] = report_quality_metrics(content)
         metrics["model_usages"] = model_usages
         updates: dict[str, Any] = {
             "ai_review": result,
