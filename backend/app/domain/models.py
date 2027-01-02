@@ -129,9 +129,7 @@ class SalesDataBatch(Base):
     validation_errors: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, default=list, nullable=False
     )
-    collection_metadata: Mapped[dict[str, Any]] = mapped_column(
-        JSON, default=dict, nullable=False
-    )
+    collection_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
@@ -207,6 +205,7 @@ class ReportEvidenceSnapshot(Base):
     items: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
     sales_metrics: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     sales_trend: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    topic_metrics: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
 
 
 class Review(Base):

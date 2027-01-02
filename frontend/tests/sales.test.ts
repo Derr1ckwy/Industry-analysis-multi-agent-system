@@ -136,6 +136,43 @@ describe('sales data dashboard', () => {
     expect(wrapper.findAll('.trend-point')).toHaveLength(2)
   })
 
+  it('renders domestic and export topic metrics with source links', () => {
+    const wrapper = mountPanel({
+      ...dataset,
+      collection: {
+        mode: 'caam_crawl',
+        collected_records: 2,
+        warnings: [],
+        sources: ['https://example.com/2025-03'],
+        topic_metrics: [
+          {
+            topic: 'domestic_sales',
+            label: '国内销量',
+            month: '2025-03',
+            value: 882000,
+            unit: '辆',
+            source_url: 'https://example.com/domestic',
+            published_at: '2025-04-08',
+          },
+          {
+            topic: 'export_sales',
+            label: '出口',
+            month: '2025-03',
+            value: 371000,
+            unit: '辆',
+            source_url: 'https://example.com/export',
+            published_at: '2025-04-08',
+          },
+        ],
+      },
+    })
+
+    expect(wrapper.text()).toContain('2 条国内与出口分项')
+    expect(wrapper.text()).toContain('882,000')
+    expect(wrapper.text()).toContain('371,000')
+    expect(wrapper.get('a[href="https://example.com/export"]').text()).toBe('原始发布页')
+  })
+
   it('shows row-level validation failures without fabricating metrics', () => {
     const wrapper = mountPanel({
       batch: {

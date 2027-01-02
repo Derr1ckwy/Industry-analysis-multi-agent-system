@@ -86,6 +86,7 @@ class WorkflowRepository:
         sales_batch_id: str | None = None,
         sales_metrics: list[dict] | None = None,
         sales_trend: list[dict] | None = None,
+        topic_metrics: list[dict] | None = None,
     ) -> ReportVersion:
         report = ReportVersion(
             task_id=task_id,
@@ -99,7 +100,7 @@ class WorkflowRepository:
         self.session.flush()
         if self.storage_dir is not None and sales_trend:
             report.trend_chart_path = render_trend_chart(
-                self.storage_dir, task_id, report.id, sales_trend
+                self.storage_dir, task_id, report.id, sales_trend, topic_metrics=topic_metrics
             )
         if evidence_items is not None:
             self.session.add(
@@ -108,6 +109,7 @@ class WorkflowRepository:
                     items=evidence_items,
                     sales_metrics=sales_metrics or [],
                     sales_trend=sales_trend or [],
+                    topic_metrics=topic_metrics or [],
                 )
             )
         return report

@@ -139,6 +139,7 @@ class WorkflowStateRead(BaseModel):
     sales_batch_id: str | None
     sales_metrics: list[dict[str, Any]]
     sales_trend: list[dict[str, Any]]
+    topic_metrics: list[dict[str, Any]]
     evidence_items: list[dict[str, Any]]
     draft_markdown: str
     citation_review: dict[str, Any]

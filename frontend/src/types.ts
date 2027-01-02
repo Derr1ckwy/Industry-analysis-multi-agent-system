@@ -80,6 +80,15 @@ export interface Evidence {
   ordinal?: number
   page_no?: number | null
 }
+export interface TopicMetric {
+  topic: 'domestic_sales' | 'export_sales'
+  label: string
+  month: string
+  value: number
+  unit: string
+  source_url: string
+  published_at: string
+}
 export interface Workflow {
   task_id: string
   status: TaskStatus
@@ -93,6 +102,7 @@ export interface Workflow {
   sales_batch_id: string | null
   sales_metrics: SalesMetric[]
   sales_trend: SalesRecord[]
+  topic_metrics: TopicMetric[]
   evidence_items: Evidence[]
   draft_markdown: string
   final_report: string
@@ -217,6 +227,7 @@ export interface SalesMetric {
   reason: string
 }
 export interface SalesCollection {
+  topic_metrics?: TopicMetric[]
   mode: 'public_dataset' | 'caam_crawl'
   collected_records: number
   warnings: string[]

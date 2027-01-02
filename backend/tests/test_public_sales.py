@@ -134,6 +134,7 @@ def test_caam_collection_generates_sales_batch_and_metrics(tmp_path: Path) -> No
             "https://www.caam.org.cn/2025-03",
             "https://www.caam.org.cn/2024-03",
         ],
+        "topic_metrics": [],
         "evidence_sources": [
             {
                 "title": "新能源汽车购置税技术要求解读",
@@ -302,6 +303,9 @@ def test_image_article_uses_local_ocr_and_preserves_source(tmp_path: Path) -> No
         txts = [
             "2026年3月新能源汽车产销情况简析",
             "2026年3月，新能源汽车产销分别完成123.1万辆和125.2万\n辆，销量同比增长1.2%。",
+            "2026年1-3月，新能源汽车国内销量200.6万辆，同比下降23.8%。",
+            "2026年3月，新能源汽车国内销量88.2万辆，环比增长82.4%。",
+            "2026年3月，新能源汽车出口37.1万辆，环比增长31.6%。",
         ]
 
     settings_ = settings(tmp_path)
@@ -350,6 +354,26 @@ def test_image_article_uses_local_ocr_and_preserves_source(tmp_path: Path) -> No
     assert result["unit"] == "万辆"
     assert result["source_url"] == document.final_url
     assert result["published_at"] == "2026-04-08"
+    assert result["topic_metrics"] == [
+        {
+            "topic": "domestic_sales",
+            "label": "国内销量",
+            "month": "2026-03",
+            "value": 882000,
+            "unit": "辆",
+            "source_url": document.final_url,
+            "published_at": "2026-04-08",
+        },
+        {
+            "topic": "export_sales",
+            "label": "出口",
+            "month": "2026-03",
+            "value": 371000,
+            "unit": "辆",
+            "source_url": document.final_url,
+            "published_at": "2026-04-08",
+        },
+    ]
     assert requested_urls == ["https://www.caam.org.cn/2026/07/report.png"]
     database.dispose()
 

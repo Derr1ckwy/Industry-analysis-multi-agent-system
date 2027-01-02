@@ -4,12 +4,17 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 def render_trend_chart(
-    storage_dir: Path, task_id: str, report_id: str, records: list[dict]
+    storage_dir: Path,
+    task_id: str,
+    report_id: str,
+    records: list[dict],
+    *,
+    topic_metrics: list[dict] | None = None,
 ) -> str | None:
     if not records:
         return None
     records = sorted(records, key=lambda item: item["month"])[-12:]
-    width, height = 1200, 620
+    width, height = 1200, 1100 if topic_metrics else 620
     image = Image.new("RGB", (width, height), "#f8faf9")
     draw = ImageDraw.Draw(image)
     title_font = _font(30, bold=True)
@@ -62,10 +67,89 @@ def render_trend_chart(
         fill="#64756c",
         font=small_font,
     )
+    if topic_metrics:
+        _render_topic_panel(
+            draw,
+            records,
+            topic_metrics,
+            title_font=title_font,
+            label_font=label_font,
+            small_font=small_font,
+        )
     path = storage_dir / "charts" / task_id / f"report_v{report_id}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, format="PNG")
     return path.relative_to(storage_dir).as_posix()
+
+
+def _render_topic_panel(
+    draw,
+    records: list[dict],
+    metrics: list[dict],
+    *,
+    title_font,
+    label_font,
+    small_font,
+) -> None:
+    draw.text((58, 640), "国内销量与出口", fill="#1f4335", font=title_font)
+    draw.text((58, 686), "销量（辆）", fill="#5b6e63", font=label_font)
+    left, top, right, bottom = 100, 740, 1140, 1000
+    topics = [
+        ("domestic_sales", "国内销量", "#26704d"),
+        ("export_sales", "出口", "#c47a2b"),
+    ]
+    present = {item["topic"] for item in metrics}
+    topics = [item for item in topics if item[0] in present]
+    values = [int(item["value"]) for item in metrics]
+    lower = min(0, min(values))
+    upper = max(1, max(values))
+    if lower == upper:
+        upper = lower + 1
+
+    def x_for(index: int) -> float:
+        if len(records) == 1:
+            return (left + right) / 2
+        return left + index * (right - left) / (len(records) - 1)
+
+    def y_for(value: int) -> float:
+        return bottom - (value - lower) / (upper - lower) * (bottom - top)
+
+    for index in range(5):
+        value = lower + (upper - lower) * index / 4
+        y = y_for(value)
+        draw.line((left, y, right, y), fill="#d8e1dc", width=1)
+        draw.text((42, y - 10), _format_number(round(value)), fill="#64756c", font=small_font)
+
+    for topic, label, color in topics:
+        by_month = {item["month"]: int(item["value"]) for item in metrics if item["topic"] == topic}
+        segment = []
+        for index, record in enumerate(records):
+            value = by_month.get(record["month"])
+            if value is None:
+                if len(segment) > 1:
+                    draw.line(segment, fill=color, width=3, joint="curve")
+                segment = []
+                continue
+            segment.append((x_for(index), y_for(value)))
+        if len(segment) > 1:
+            draw.line(segment, fill=color, width=3, joint="curve")
+        for index, record in enumerate(records):
+            if record["month"] not in by_month:
+                continue
+            x, y = x_for(index), y_for(by_month[record["month"]])
+            draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=color)
+            if index % 2 == 0 or index == len(records) - 1:
+                draw.text((x - 26, bottom + 22), record["month"], fill="#64756c", font=small_font)
+        legend_x = 790 if topic == "domestic_sales" else 990
+        draw.rectangle((legend_x, 680, legend_x + 24, 692), fill=color)
+        draw.text((legend_x + 34, 676), label, fill="#5b6e63", font=small_font)
+
+    draw.text(
+        (58, 1050),
+        "分项来源随批次保存；分项合计与总量的差异可能来自公开数据四舍五入。",
+        fill="#64756c",
+        font=small_font,
+    )
 
 
 def _font(size: int, *, bold: bool = False):

@@ -12,6 +12,7 @@ class ResearchState(TypedDict, total=False):
     sales_batch_id: str | None
     sales_metrics: list[dict[str, Any]]
     sales_trend: list[dict[str, Any]]
+    topic_metrics: list[dict[str, Any]]
     outline: list[dict[str, Any]]
     evidence_items: list[dict[str, Any]]
     draft_markdown: str
@@ -50,6 +51,7 @@ def create_initial_state(
         sales_batch_id=sales_batch_id,
         sales_metrics=[],
         sales_trend=[],
+        topic_metrics=[],
         outline=[],
         evidence_items=[],
         draft_markdown="",

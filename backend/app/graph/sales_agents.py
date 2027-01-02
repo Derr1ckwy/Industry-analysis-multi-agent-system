@@ -70,11 +70,14 @@ class SalesEvidenceAgentSuite(EvidenceGroundedAgentSuite):
             repository = SalesRepository(session)
             records = repository.list_records(batch_id)
             metrics = repository.list_metrics(batch_id)
+            batch = repository.get_batch(state["task_id"], batch_id)
         metric_items, trend = SalesAnalysisService.workflow_payload(records, metrics)
+        topic_metrics = (batch.collection_metadata or {}).get("topic_metrics", []) if batch else []
         return {
             "evidence_items": evidence,
             "sales_metrics": metric_items,
             "sales_trend": trend,
+            "topic_metrics": topic_metrics,
             "sales_batch_id": batch_id,
         }
 
@@ -218,6 +221,14 @@ class SalesEvidenceAgentSuite(EvidenceGroundedAgentSuite):
             issues.append({"type": "missing_metric_reference", "metric_types": missing})
         if invalid:
             issues.append({"type": "invalid_metric_reference", "metric_types": invalid})
+        available_topics = {item["topic"] for item in state.get("topic_metrics", [])}
+        cited_topics = set(re.findall(r"\[T:([a-z_]+)]", state.get("draft_markdown", "")))
+        missing_topics = sorted(available_topics - cited_topics)
+        invalid_topics = sorted(cited_topics - available_topics)
+        if missing_topics:
+            issues.append({"type": "missing_topic_reference", "topics": missing_topics})
+        if invalid_topics:
+            issues.append({"type": "invalid_topic_reference", "topics": invalid_topics})
         return {
             **result,
             "passed": not issues,
@@ -225,6 +236,12 @@ class SalesEvidenceAgentSuite(EvidenceGroundedAgentSuite):
             "issues": issues,
             "metric_count": len(available),
             "metric_citation_coverage": round(len(available & cited) / len(available), 4),
+            "topic_count": len(available_topics),
+            "topic_citation_coverage": round(
+                len(available_topics & cited_topics) / len(available_topics), 4
+            )
+            if available_topics
+            else 1.0,
         }
 
 
@@ -258,6 +275,8 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
         metrics_payload = json.dumps(state.get("sales_metrics", []), ensure_ascii=False)
         trend_payload = json.dumps(state.get("sales_trend", [])[-12:], ensure_ascii=False)
         analysis_payload = json.dumps(build_analysis_context(state), ensure_ascii=False)
+        topics_payload = json.dumps(state.get("topic_metrics", []), ensure_ascii=False)
+        topic_analysis_payload = json.dumps(build_topic_analysis_context(state), ensure_ascii=False)
         sections = []
         usages = []
         for index, (title, guidance, keywords) in enumerate(MODEL_SECTION_GUIDANCE, start=1):
@@ -278,7 +297,10 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
                     f"本章标题：{title}\n本章任务：{guidance}\n"
                     f"结构化指标：{metrics_payload}\n"
                     f"销量趋势：{trend_payload}\n"
+                    f"国内与出口分项：{topics_payload}\n"
                     f"程序派生统计：{analysis_payload}\n"
+                    f"国内与出口分项：{topics_payload}\n"
+                    f"分项派生统计：{topic_analysis_payload}\n"
                     f"本章文本证据：{json.dumps(model_evidence(evidence), ensure_ascii=False)}\n"
                     f"修订意见：{state.get('revision_feedback', '') or '无'}\n\n"
                     "请完成本章节，使用具体指标、比较基期和证据形成分析，而非重复标题。"
@@ -311,6 +333,8 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
                 f"完整草稿：\n{assembled}\n\n"
                 f"结构化指标：{metrics_payload}\n"
                 f"程序派生统计：{analysis_payload}\n"
+                f"国内与出口分项：{topics_payload}\n"
+                f"分项派生统计：{topic_analysis_payload}\n"
                 f"修订意见：{state.get('revision_feedback', '') or '无'}"
             ),
             max_tokens=self.editor_max_tokens,
@@ -318,7 +342,9 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
         edited = self.model_client.generate(editor_request)
         usages.append(edited.usage_payload(node="editor"))
         return {
-            "content": ensure_metric_snapshot(normalize_full_report(edited.content), state),
+            "content": ensure_topic_snapshot(
+                ensure_metric_snapshot(normalize_full_report(edited.content), state), state
+            ),
             "usages": usages,
         }
 
@@ -327,6 +353,7 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
             return ModelBackedAgentSuite.write(self, state)
         metrics_payload = json.dumps(state.get("sales_metrics", []), ensure_ascii=False)
         trend_payload = json.dumps(state.get("sales_trend", [])[-12:], ensure_ascii=False)
+        topics_payload = json.dumps(state.get("topic_metrics", []), ensure_ascii=False)
         evidence = [
             {
                 "citation_id": item.get("citation_id"),
@@ -354,6 +381,7 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
                 f"数据批次：{state.get('sales_batch_id')}\n"
                 f"结构化指标：{metrics_payload}\n"
                 f"销量趋势：{trend_payload}\n"
+                f"国内与出口分项：{topics_payload}\n"
                 f"文本证据：{json.dumps(evidence, ensure_ascii=False)}\n"
                 f"修订意见：{state.get('revision_feedback', '') or '无'}\n\n"
                 "请依据以上固定数据撰写完整月报，并保留趋势表格、指标标识和引用标识。"
@@ -364,6 +392,7 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
 
     def review(self, state: ResearchState) -> dict[str, Any]:
         deterministic = super().review(state)
+        topics_payload = json.dumps(state.get("topic_metrics", []), ensure_ascii=False)
         metrics_payload = json.dumps(state.get("sales_metrics", []), ensure_ascii=False)
         if not self.review_with_model or not state.get("citation_review", {}).get("passed", False):
             return deterministic
@@ -381,6 +410,7 @@ class SalesModelBackedAgentSuite(SalesEvidenceAgentSuite):
                 f"报告草稿：\n{state.get('draft_markdown', '')}\n\n"
                 f"结构化指标：{metrics_payload}\n"
                 f"文本证据：{json.dumps(state.get('evidence_items', []), ensure_ascii=False)}\n"
+                f"国内与出口分项：{topics_payload}\n"
                 f"确定性检查：{json.dumps(state.get('citation_review', {}), ensure_ascii=False)}\n"
                 "请核对草稿并给出结论。存在实质问题时 reject，否则 pass。"
             ),
@@ -415,8 +445,9 @@ MODEL_SECTION_GUIDANCE = [
     ),
     (
         "国内销量与出口",
-        "用400至700字依据文本证据讨论国内市场与出口，区分总销量、国内销量、出口和企业交付口径。"
-        "没有分项数据时明确证据缺口，并说明总量指标可以回答和不能回答的问题。",
+        "用500至800字依据文本证据和分项指标讨论国内市场与出口，区分总销量、国内销量、出口和企业交付口径。"
+        "使用分项数值时保留对应的 [T:domestic_sales] 或 [T:export_sales] 标识及来源，"
+        "结合程序计算的占比和分项合计差异进行分析；没有分项数据时明确证据缺口。",
         ("国内销量", "出口", "海外", "交付"),
     ),
     (
@@ -527,6 +558,69 @@ def reference_section(state: ResearchState) -> str:
         "原始月份来源网址随数据记录保存。"
     )
     return "\n".join(lines)
+
+
+def build_topic_analysis_context(state: ResearchState) -> dict[str, Any]:
+    metrics = state.get("topic_metrics", [])
+    month = state.get("report_month")
+    monthly = next(
+        (item for item in state.get("sales_metrics", []) if item["metric_type"] == "monthly"),
+        None,
+    )
+    total = monthly.get("value") if monthly else None
+    items = []
+    for item in metrics:
+        if item["month"] != month:
+            continue
+        share = round(item["value"] / total * 100, 4) if total else None
+        items.append({**item, "share_of_total_percent": share})
+    component_sum = sum(item["value"] for item in items)
+    return {
+        "current_month_items": items,
+        "component_sum": component_sum,
+        "total_sales_volume": total,
+        "component_sum_difference": component_sum - total if total is not None else None,
+        "note": "公开分项与总量均按万辆披露后换算为辆，合计差异可能来自四舍五入。",
+    }
+
+
+def topic_snapshot_table(state: ResearchState) -> str:
+    context = build_topic_analysis_context(state)
+    lines = [
+        "### 国内与出口分项核验表",
+        "",
+        "| 分项 | 销量（辆） | 占当月总量 | 来源 |",
+        "|---|---:|---:|---|",
+    ]
+    for item in context["current_month_items"]:
+        share = (
+            f"{item['share_of_total_percent']:.4f}%"
+            if item["share_of_total_percent"] is not None
+            else "不可计算"
+        )
+        lines.append(
+            f"| {item['label']} [T:{item['topic']}] | {item['value']:,} | {share} | "
+            f"[原始发布页]({item['source_url']}) |"
+        )
+    lines.append(
+        f"注：{context['note']} 本月分项合计与总量差值为 "
+        f"{context['component_sum_difference']:,} 辆。"
+    )
+    return "\n".join(lines)
+
+
+def ensure_topic_snapshot(markdown: str, state: ResearchState) -> str:
+    required = {item["topic"] for item in state.get("topic_metrics", [])}
+    if not required:
+        return markdown
+    cited = set(re.findall(r"\[T:([a-z_]+)]", markdown))
+    if required <= cited:
+        return markdown
+    snapshot = topic_snapshot_table(state)
+    next_section = "\n## 政策与产业环境"
+    if next_section in markdown:
+        return markdown.replace(next_section, f"\n\n{snapshot}{next_section}", 1)
+    return f"{markdown}\n\n{snapshot}"
 
 
 def metric_snapshot_table(state: ResearchState) -> str:

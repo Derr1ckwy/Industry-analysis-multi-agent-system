@@ -53,7 +53,7 @@ class VisibleTextParser(HTMLParser):
         "th",
         "tr",
     }
-    IGNORED_TAGS = {"script", "style", "noscript", "svg"}
+    IGNORED_TAGS = {"script", "style", "noscript", "svg", "nav", "footer", "form"}
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -94,6 +94,43 @@ class VisibleTextParser(HTMLParser):
         text = "\n".join(line.strip() for line in " ".join(self.parts).splitlines() if line.strip())
         title = " ".join(self.title_parts).strip() or None
         return text, title
+
+
+class ArticleBodyParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.depth = 0
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        attributes = dict(attrs)
+        if (
+            self.depth == 0
+            and tag == "div"
+            and "article-body" in attributes.get("class", "").split()
+        ):
+            self.depth = 1
+            return
+        if self.depth > 0:
+            self.depth += 1
+            if tag in VisibleTextParser.BLOCK_TAGS:
+                self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.depth == 0:
+            return
+        self.depth -= 1
+        if self.depth > 0 and tag in VisibleTextParser.BLOCK_TAGS:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self.depth > 0:
+            value = " ".join(data.split())
+            if value:
+                self.parts.append(value)
+
+    def result(self) -> str:
+        return "\n".join(line.strip() for line in " ".join(self.parts).splitlines() if line.strip())
 
 
 class SafeWebFetcher:
@@ -233,4 +270,9 @@ class SafeWebFetcher:
         parser = VisibleTextParser()
         parser.feed(decoded)
         text, title = parser.result()
+        article_parser = ArticleBodyParser()
+        article_parser.feed(decoded)
+        article_text = article_parser.result()
+        if article_text:
+            text = article_text
         return text, title, decoded

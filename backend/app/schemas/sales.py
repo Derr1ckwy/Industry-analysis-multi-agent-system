@@ -67,6 +67,7 @@ class SalesMetricRead(BaseModel):
 
 
 class SalesCollectionRead(BaseModel):
+    topic_metrics: list[dict[str, Any]] = []
     mode: str
     collected_records: int
     warnings: list[str]

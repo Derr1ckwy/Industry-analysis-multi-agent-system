@@ -184,6 +184,7 @@ class WorkflowRunner:
             sales_batch_id = snapshot.values.get("sales_batch_id")
             sales_metrics = snapshot.values.get("sales_metrics", [])
             sales_trend = snapshot.values.get("sales_trend", [])
+            topic_metrics = snapshot.values.get("topic_metrics", [])
             for update in self.graph.stream(graph_input, config, stream_mode="updates"):
                 if not isinstance(update, dict):
                     continue
@@ -194,6 +195,7 @@ class WorkflowRunner:
                     sales_batch_id = output.get("sales_batch_id", sales_batch_id)
                     sales_metrics = output.get("sales_metrics", sales_metrics)
                     sales_trend = output.get("sales_trend", sales_trend)
+                    topic_metrics = output.get("topic_metrics", topic_metrics)
                     with self.lock, self.database.session() as session:
                         task = TaskService(session).get_task(task_id)
                         if self.closing or task.status == TaskStatus.CANCELLED.value:
@@ -211,6 +213,7 @@ class WorkflowRunner:
                             sales_batch_id=sales_batch_id,
                             sales_metrics=sales_metrics,
                             sales_trend=sales_trend,
+                            topic_metrics=topic_metrics,
                         )
 
             snapshot = self.graph.get_state(config)

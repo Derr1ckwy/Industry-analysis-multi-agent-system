@@ -282,3 +282,49 @@ def test_full_report_removes_placeholders_and_editor_payload_leakage() -> None:
     assert "结构化指标：[" not in cleaned
     assert "程序派生统计：{" not in cleaned
     assert cleaned.endswith("- [1] 公开资料。")
+
+
+def test_topic_metrics_are_inserted_and_verified() -> None:
+    state = sectioned_state()
+    state["sales_metrics"][0]["value"] = 1252000
+    state["topic_metrics"] = [
+        {
+            "topic": "domestic_sales",
+            "label": "国内销量",
+            "month": "2025-03",
+            "value": 882000,
+            "unit": "辆",
+            "source_url": "https://example.com/domestic",
+            "published_at": "2025-04-08",
+        },
+        {
+            "topic": "export_sales",
+            "label": "出口",
+            "month": "2025-03",
+            "value": 371000,
+            "unit": "辆",
+            "source_url": "https://example.com/export",
+            "published_at": "2025-04-08",
+        },
+    ]
+    sections = [
+        f"## {title}\n\n{title}的具体分析，保留数据边界。" for title, _, _ in MODEL_SECTION_GUIDANCE
+    ]
+    complete_report = (
+        "# 2025-03 中国新能源汽车销量分析报告\n\n"
+        "## 核心摘要\n\n- 国内与出口已经分项披露。\n\n"
+        + "\n\n".join(sections)
+        + "\n\n## 参考来源\n\n- [1] 公开月度简析。"
+    )
+    model = ScriptedChatClient([*sections, complete_report])
+    agents = SalesModelBackedAgentSuite(None, None, model)
+
+    result = agents.write(state)
+    verification = agents.verify({**state, "draft_markdown": result["content"]})
+
+    assert "[T:domestic_sales]" in result["content"]
+    assert "[T:export_sales]" in result["content"]
+    assert "70.4473%" in result["content"]
+    assert "1,000 辆" in result["content"]
+    assert verification["passed"] is True
+    assert verification["topic_citation_coverage"] == 1.0

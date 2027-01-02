@@ -176,6 +176,7 @@ class ExperimentRunner:
         )
         state["sales_metrics"] = metric_items
         state["sales_trend"] = trend
+        state["topic_metrics"] = (batch.collection_metadata or {}).get("topic_metrics", [])
         retriever = StaticEvidenceRetriever(evidence)
         if self.model_client is None:
             agents = SalesEvidenceAgentSuite(retriever, database.session_factory)

@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
 
-SCHEMA_VERSION = "0003_trend_chart"
+SCHEMA_VERSION = "0004_topic_metrics"
 
 
 class Database:
@@ -65,6 +65,7 @@ class Database:
             "report_evidence_snapshots": {
                 "sales_metrics": "JSON NOT NULL DEFAULT '[]'",
                 "sales_trend": "JSON NOT NULL DEFAULT '[]'",
+                "topic_metrics": "JSON NOT NULL DEFAULT '[]'",
             },
         }
         inspector = inspect(self.engine)

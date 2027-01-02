@@ -19,6 +19,7 @@ const mutable = computed(() => canEditSources(props.status))
 const batch = computed(() => props.dataset.batch)
 const metrics = computed(() => props.dataset.metrics)
 const records = computed(() => props.dataset.records)
+const topicMetrics = computed(() => props.dataset.collection?.topic_metrics ?? [])
 const trend = computed(() =>
   records.value
     .filter((record) => !props.reportMonth || record.month <= props.reportMonth)
@@ -202,6 +203,34 @@ function downloadTemplate() {
           <p v-if="metric(type)?.reason">{{ metric(type)?.reason }}</p>
         </article>
       </div>
+      <details v-if="topicMetrics.length" class="sales-records">
+        <summary>查看 {{ topicMetrics.length }} 条国内与出口分项</summary>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>月份</th>
+                <th>分项</th>
+                <th>销量（辆）</th>
+                <th>来源与发布时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in topicMetrics" :key="`${item.topic}:${item.month}`">
+                <td>{{ item.month }}</td>
+                <td>{{ item.label }}</td>
+                <td>{{ formatNumber(item.value) }}</td>
+                <td>
+                  <a :href="item.source_url" target="_blank" rel="noopener noreferrer"
+                    >原始发布页</a
+                  >
+                  · {{ item.published_at }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
       <div v-if="trend.length" class="trend-section">
         <div class="section-title">
           <h3>月度销量趋势</h3>

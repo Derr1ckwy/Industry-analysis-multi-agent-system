@@ -180,7 +180,8 @@ class PublicSalesCollector:
     def _collect_from_caam(self, task: ResearchTask) -> dict[str, Any]:
         if "批发" not in task.statistical_caliber:
             raise CollectionError("自动采集当前仅支持批发销量口径，请改用手动 CSV 导入")
-        rows: list[dict[str, str]] = []
+        rows: list[dict[str, Any]] = []
+        topic_metrics: list[dict[str, Any]] = []
         warnings: list[str] = []
         sources: list[str] = []
         months = required_collection_months(
@@ -189,6 +190,7 @@ class PublicSalesCollector:
         for index, (year, month) in enumerate(months):
             try:
                 row = self._collect_month(task, year, month)
+                topic_metrics.extend(row.pop("topic_metrics"))
                 rows.append(row)
                 sources.append(row["source_url"])
             except (CollectionError, DomainError) as exc:
@@ -220,6 +222,7 @@ class PublicSalesCollector:
             mode="caam_crawl",
             sources=list(dict.fromkeys(sources)),
             warnings=warnings,
+            topic_metrics=topic_metrics,
         )
         return self._enrich_evidence(task, result)
 
@@ -278,7 +281,7 @@ class PublicSalesCollector:
             article_text = article_text.split("合作协会", 1)[0]
         title_text = (document.title or "").partition(" - ")[0]
         if title_text and title_text in article_text[1:]:
-            article_text = article_text[article_text.rfind(title_text):]
+            article_text = article_text[article_text.rfind(title_text) :]
         article_text = article_text.strip()
         content = (
             f"{document.title or title or '公开资料'}\n"
@@ -352,6 +355,12 @@ class PublicSalesCollector:
             "unit": "万辆",
             "source_url": document.final_url,
             "published_at": published_at,
+            "topic_metrics": extract_topic_metrics(
+                text,
+                month=f"{year}-{month:02d}",
+                source_url=document.final_url,
+                published_at=published_at,
+            ),
         }
 
     @staticmethod
@@ -455,8 +464,10 @@ class PublicSalesCollector:
         mode: str,
         sources: list[str],
         warnings: list[str],
+        topic_metrics: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         collection = {
+            "topic_metrics": topic_metrics or [],
             "mode": mode,
             "collected_records": 0,
             "warnings": warnings,
@@ -479,14 +490,52 @@ class PublicSalesCollector:
         }
 
 
+TOPIC_PATTERNS = {
+    "domestic_sales": ("国内销量", r"新能源汽车国内销量\s*([\d,.]+)万辆"),
+    "export_sales": ("出口", r"新能源汽车出口\s*([\d,.]+)万辆"),
+}
+
+
+def extract_topic_metrics(
+    text: str, *, month: str, source_url: str, published_at: str
+) -> list[dict[str, Any]]:
+    year, month_number = month.split("-")
+    target_month = f"{year}年{int(month_number)}月"
+    segments = re.split(r"[\n。；]+", text)
+    metrics = []
+    for topic, (label, pattern) in TOPIC_PATTERNS.items():
+        for segment in segments:
+            compact = re.sub(r"\s+", "", segment)
+            if target_month not in compact:
+                continue
+            match = re.search(pattern, compact)
+            if match is None:
+                continue
+            value = Decimal(match.group(1).replace(",", "")) * 10000
+            if not value.is_finite() or value < 0 or value != value.to_integral_value():
+                continue
+            metrics.append(
+                {
+                    "topic": topic,
+                    "label": label,
+                    "month": month,
+                    "value": int(value),
+                    "unit": "辆",
+                    "source_url": source_url,
+                    "published_at": published_at,
+                }
+            )
+            break
+    return metrics
+
+
 def required_collection_months(
     report_month: str, history_months: int = 12
 ) -> list[tuple[int, int]]:
     year, month = map(int, report_month.split("-"))
     end = year * 12 + month - 1
     months = [
-        (absolute // 12, absolute % 12 + 1)
-        for absolute in range(end - history_months + 1, end + 1)
+        (absolute // 12, absolute % 12 + 1) for absolute in range(end - history_months + 1, end + 1)
     ]
     previous_year = (year - 1, month)
     if previous_year not in months:

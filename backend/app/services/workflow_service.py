@@ -167,6 +167,7 @@ class WorkflowService:
                 sales_batch_id=state.get("sales_batch_id"),
                 sales_metrics=state.get("sales_metrics"),
                 sales_trend=state.get("sales_trend"),
+                topic_metrics=state.get("topic_metrics", []),
             )
         elif report is not None and completed:
             report.status = "published"
@@ -232,6 +233,7 @@ class WorkflowService:
         sales_batch_id: str | None = None,
         sales_metrics: list[dict] | None = None,
         sales_trend: list[dict] | None = None,
+        topic_metrics: list[dict] | None = None,
     ) -> None:
         # Publication becomes visible only after the whole run is finalized.
         graph_status = str(output.get("status", task.status))
@@ -251,6 +253,7 @@ class WorkflowService:
                 sales_batch_id=sales_batch_id,
                 sales_metrics=sales_metrics,
                 sales_trend=sales_trend,
+                topic_metrics=topic_metrics,
             )
         ai_review = output.get("ai_review")
         if ai_review and report and not self.workflow.has_review(report.id, "ai"):
@@ -305,6 +308,7 @@ class WorkflowService:
             sales_batch_id=state.get("sales_batch_id"),
             sales_metrics=state.get("sales_metrics", []),
             sales_trend=state.get("sales_trend", []),
+            topic_metrics=state.get("topic_metrics", []),
             evidence_items=state.get("evidence_items", []),
             draft_markdown=state.get("draft_markdown", ""),
             citation_review=state.get("citation_review", {}),

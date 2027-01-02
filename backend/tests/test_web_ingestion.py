@@ -81,6 +81,25 @@ def test_fetcher_extracts_visible_html_and_title(tmp_path: Path) -> None:
     assert response.closed is True
 
 
+def test_fetcher_prefers_article_body_and_removes_navigation(tmp_path: Path) -> None:
+    html = (
+        b"<html><head><title>Monthly</title></head><body><nav>Navigation</nav>"
+        b"<div class='article-body'><p>Evidence paragraph.</p>"
+        b"<div><p>Nested details.</p></div></div><footer>Footer links</footer></body></html>"
+    )
+    session = FakeSession([FakeResponse(200, html, {"Content-Type": "text/html"})])
+    fetcher = SafeWebFetcher(
+        settings(tmp_path), URLSafetyValidator(resolver=public_dns_resolver), session
+    )
+
+    document = fetcher.fetch("https://example.com/report")
+
+    assert "Evidence paragraph." in document.text
+    assert "Nested details." in document.text
+    assert "Navigation" not in document.text
+    assert "Footer links" not in document.text
+
+
 def test_fetcher_revalidates_redirect_before_second_request(tmp_path: Path) -> None:
     response = FakeResponse(302, headers={"Location": "http://127.0.0.1/private"})
     session = FakeSession([response])

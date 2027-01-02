@@ -3,11 +3,13 @@ import sqlite3
 from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.core.config import Settings
 from app.db.database import Database
 from app.domain.models import ReportEvidenceSnapshot, ReportVersion
 from app.graph.sales_agents import matching_evidence
+from app.services.trend_chart import render_trend_chart
 
 ENGLISH_HEADER = "month,object,caliber,sales,unit,source_url,published_at"
 CHINESE_HEADER = "统计月份,统计对象,统计口径,销量,单位,来源网址,发布时间"
@@ -293,7 +295,8 @@ def test_legacy_sqlite_schema_is_upgraded_without_losing_data(tmp_path) -> None:
             row[1] for row in connection.execute("PRAGMA table_info(report_evidence_snapshots)")
         }
     assert "trend_chart_path" in report_columns
-    assert migration_version == ("0003_trend_chart",)
+    assert "topic_metrics" in snapshot_columns
+    assert migration_version == ("0004_topic_metrics",)
     assert task == ("旧课题任务",)
     assert {"report_month", "statistical_object", "statistical_caliber"} <= task_columns
     assert "sales_batch_id" in report_columns
@@ -321,3 +324,19 @@ def test_matching_evidence_deduplicates_sources() -> None:
     result = matching_evidence(items, ("出口", "购置税"))
 
     assert [item["source_id"] for item in result] == ["source-1", "source-2"]
+
+
+def test_trend_chart_adds_domestic_and_export_panel(tmp_path) -> None:
+    records = [
+        {"month": "2026-02", "sales_volume": 765000},
+        {"month": "2026-03", "sales_volume": 1252000},
+    ]
+    topics = [
+        {"topic": "domestic_sales", "month": "2026-03", "value": 882000},
+        {"topic": "export_sales", "month": "2026-03", "value": 371000},
+    ]
+
+    relative = render_trend_chart(tmp_path, "task-1", "report-1", records, topic_metrics=topics)
+
+    with Image.open(tmp_path / relative) as image:
+        assert image.size == (1200, 1100)
